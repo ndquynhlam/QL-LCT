@@ -947,7 +947,7 @@
           <span class="chip chip-teal" id="regAccountScopeBadge" style="margin:0;">Phạm vi: Toàn đơn vị</span>
         </div>
         <div class="searchable-combo" id="regSubmitterCombo">
-          <input type="text" class="form-control" id="regSubmitterNameInput" placeholder="Nhập họ tên cá nhân của bạn..." autocomplete="off" />
+          <input type="text" class="form-control" id="regSubmitterNameInput" placeholder="Gõ tên hoặc chọn từ danh sách" autocomplete="off" />
           <div class="searchable-combo-dropdown hidden" id="regSubmitterDropdown"></div>
         </div>
         <div style="font-size:11.5px;color:#0f766e;margin-top:4px;" id="regAccountScopeHint">1 người có thể đăng ký lịch công tác cho cả Khoa, Phòng, Điểm Y tế của mình.</div>
@@ -956,7 +956,7 @@
       <div class="form-group">
         <label class="form-label">Nhân sự đăng ký *</label>
         <div class="searchable-combo" id="regStaffCombo">
-          <input type="text" class="form-control" id="regStaffSearchInput" value="" placeholder="Gõ tên bất kỳ để tìm hoặc bấm để cuộn chọn..." autocomplete="off" />
+          <input type="text" class="form-control" id="regStaffSearchInput" value="" placeholder="Gõ tên hoặc chọn từ danh sách" autocomplete="off" />
           <select class="form-control hidden" id="regStaffSelect"></select>
           <div class="searchable-combo-dropdown hidden" id="regStaffDropdown"></div>
         </div>
@@ -3049,7 +3049,7 @@
     }
     const searchInp = document.getElementById("regStaffSearchInput");
     if (searchInp && document.activeElement !== searchInp && !searchInp.value) {
-      searchInp.placeholder = "Gõ tên bất kỳ để tìm hoặc bấm để cuộn chọn...";
+      searchInp.placeholder = "Gõ tên hoặc chọn từ danh sách";
     }
     populateRegStaffDropdown("");
     renderMultiRegDatesChips();
@@ -3203,18 +3203,20 @@
     }
 
     const sortedNewestFirst = [...state.registrations].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    let html = "";
+    let rowsHtml = "";
     sortedNewestFirst.forEach((r, idx) => {
       const stt = idx + 1;
       const st = getStaffById(r.staffId);
       const statusChip = r.status === "approved"
-        ? `<span class="chip chip-emerald">Đã duyệt</span>`
+        ? `<span class="chip chip-emerald" style="margin:0;">Đã duyệt</span>`
         : r.status === "rejected"
-        ? `<span class="chip chip-rose">Từ chối</span>`
-        : `<span class="chip chip-amber">Chờ duyệt</span>`;
+        ? `<span class="chip chip-rose" style="margin:0;">Từ chối</span>`
+        : `<span class="chip chip-amber" style="margin:0;">Chờ duyệt</span>`;
+
+      const rowBg = r.status === "pending" ? "#fffbeb" : (idx % 2 === 1 ? "#f8fafc" : "#ffffff");
 
       const pendingBtns = (state.isAdmin && r.status === "pending")
-        ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.__approveReg('${r.id}')">Phê duyệt &amp; Cập nhật lịch</button>
+        ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.__approveReg('${r.id}')">Duyệt</button>
            <button type="button" class="btn btn-secondary btn-sm" onclick="window.__rejectReg('${r.id}')">Từ chối</button>`
         : "";
 
@@ -3222,39 +3224,68 @@
         ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteReg('${r.id}')">Xoá</button>`
         : "";
 
-      const adminActions = (pendingBtns || deleteBtn) ? `
-        <div class="btn-toolbar" style="margin-top:8px;margin-bottom:0;">
-          ${pendingBtns}
-          ${deleteBtn}
-        </div>
-      ` : "";
+      const actionCellHtml = state.isAdmin
+        ? `<td style="white-space:nowrap;"><div class="action-cell" style="flex-wrap:nowrap;">${pendingBtns}${deleteBtn}</div></td>`
+        : "";
 
-      html += `
-        <div style="border:1px solid var(--slate-200);border-radius:12px;padding:11px;margin-bottom:8px;background:#fff;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <span style="display:flex;align-items:center;gap:6px;">
-              ${(state.isAdmin && r.status === "pending") ? `<input type="checkbox" class="bulk-reg-chk" value="${r.id}" onchange="window.__updateBulkRegCount()" />` : ""}
-              <span class="chip chip-slate" style="margin-right:2px;">STT ${stt}</span>
-              <b>${escapeHtml(st ? st.name : "Nhân sự")}</b>
-            </span>
-            ${statusChip}
-          </div>
-          <div style="font-size:12.5px;color:#334155;margin-top:4px;">
-            Ngày: <b>${formatVNDate(r.date)}</b> • Buổi: <b>${escapeHtml(r.session)}</b> • Nội dung: <b>${escapeHtml(r.type)}</b>${r.workLocation ? ` • Trụ sở: <b>${escapeHtml(r.workLocation)}</b>` : ""}
-          </div>
-          <div style="font-size:11.5px;color:#0f3d3e;margin-top:3px;display:flex;flex-wrap:wrap;gap:8px;">
-            <span>👤 Người đăng ký: <b>${escapeHtml(r.submittedByName || "Chưa khai báo")}</b>${r.submittedByUser ? ` <span style="color:#64748b;">(${escapeHtml(r.submittedByUser)}${r.submittedByDeptLabel ? " – " + escapeHtml(r.submittedByDeptLabel) : ""})</span>` : ""}</span>
-          </div>
-          <div style="font-size:11.5px;color:#475569;margin-top:3px;display:flex;flex-wrap:wrap;gap:8px;">
-            <span>🕒 Đăng ký lúc: <b>${escapeHtml(formatDateTimeVN(r.createdAt))}</b></span>
-            ${r.reviewedAt ? `<span>• ${r.status === "rejected" ? "Từ chối lúc" : "Duyệt lúc"}: <b>${escapeHtml(formatDateTimeVN(r.reviewedAt))}</b></span>` : ""}
-          </div>
-          ${r.note ? `<div style="font-size:12px;color:#64748b;margin-top:3px;">Ghi chú: ${escapeHtml(r.note)}</div>` : ""}
-          ${adminActions}
-        </div>
+      const chkHtml = (state.isAdmin && r.status === "pending")
+        ? `<input type="checkbox" class="bulk-reg-chk" value="${r.id}" onchange="window.__updateBulkRegCount()" style="margin-right:4px;vertical-align:middle;" />`
+        : "";
+
+      const submitterInfo = escapeHtml(r.submittedByName || "Chưa khai báo") +
+        (r.submittedByUser ? `<div style="font-size:11px;color:#64748b;">(${escapeHtml(r.submittedByUser)})</div>` : "");
+
+      const timeLogHtml = `
+        <div style="font-size:11.5px;color:#334155;">ĐK: <b>${escapeHtml(formatDateTimeVN(r.createdAt))}</b></div>
+        ${r.reviewedAt ? `<div style="font-size:11.5px;color:${r.status === "rejected" ? "#9f1239" : "#065f46"};">${r.status === "rejected" ? "Từ chối" : "Duyệt"}: <b>${escapeHtml(formatDateTimeVN(r.reviewedAt))}</b></div>` : ""}
+      `;
+
+      rowsHtml += `
+        <tr style="background:${rowBg};">
+          <td style="text-align:center;font-weight:700;color:#475569;white-space:nowrap;background:${rowBg};">${chkHtml}${stt}</td>
+          <td class="sticky-col" style="font-weight:700;color:#0f172a;min-width:135px;background:${rowBg};">
+            <div>${escapeHtml(st ? st.name : "Nhân sự")}</div>
+            ${st ? `<div style="font-size:11px;font-weight:500;color:#64748b;">${escapeHtml(st.dept)}</div>` : ""}
+          </td>
+          <td style="white-space:nowrap;">
+            <div style="font-weight:700;color:#0f172a;">${formatVNDate(r.date)}</div>
+            <div style="font-size:11.5px;color:#0f766e;font-weight:600;">${escapeHtml(r.session)}</div>
+          </td>
+          <td style="min-width:145px;">
+            <div style="font-weight:700;color:#0f172a;">${escapeHtml(r.type)}</div>
+            ${r.note ? `<div style="font-size:11.5px;color:#64748b;margin-top:2px;">Ghi chú: ${escapeHtml(r.note)}</div>` : ""}
+          </td>
+          <td style="min-width:125px;color:#334155;">${escapeHtml(r.workLocation || "—")}</td>
+          <td style="white-space:nowrap;text-align:center;">${statusChip}</td>
+          <td style="min-width:130px;color:#0f3d3e;font-weight:600;">${submitterInfo}</td>
+          <td style="white-space:nowrap;">${timeLogHtml}</td>
+          ${actionCellHtml}
+        </tr>
       `;
     });
-    box.innerHTML = html;
+
+    box.innerHTML = `
+      <div class="table-wrap">
+        <table style="font-size:12.5px;">
+          <thead>
+            <tr>
+              <th style="width:54px;text-align:center;background:#0f5c4c;color:#fff;">STT</th>
+              <th class="sticky-col" style="min-width:135px;background:#0f5c4c;color:#fff;">Nhân sự</th>
+              <th style="min-width:105px;background:#0f5c4c;color:#fff;">Ngày &amp; Buổi</th>
+              <th style="min-width:145px;background:#0f5c4c;color:#fff;">Nội dung</th>
+              <th style="min-width:125px;background:#0f5c4c;color:#fff;">Trụ sở</th>
+              <th style="min-width:96px;text-align:center;background:#0f5c4c;color:#fff;">Trạng thái</th>
+              <th style="min-width:130px;background:#0f5c4c;color:#fff;">Người đăng ký</th>
+              <th style="min-width:140px;background:#0f5c4c;color:#fff;">Thời gian ĐK / Duyệt</th>
+              ${state.isAdmin ? `<th style="min-width:115px;background:#0f5c4c;color:#fff;">Thao tác</th>` : ""}
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+    `;
   }
 
   function renderStaffTable() {
