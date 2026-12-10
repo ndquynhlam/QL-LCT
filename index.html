@@ -787,6 +787,62 @@
   </div>
 </header>
 
+<!-- Cổng Đăng Nhập Bắt Buộc Theo Tài Khoản Khoa / Phòng / Điểm Y Tế -->
+<div id="userLoginGate" class="no-print" style="position:fixed;inset:0;z-index:9999;background:linear-gradient(135deg,#082f31 0%,#0f5250 100%);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;">
+  <div style="background:#fff;border-radius:16px;max-width:420px;width:100%;padding:22px 20px;box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="text-align:center;margin-bottom:14px;">
+      <div style="font-size:11px;font-weight:800;color:#0f766e;text-transform:uppercase;letter-spacing:0.5px;">UBND XÃ HƯNG LONG • TRẠM Y TẾ</div>
+      <h2 style="margin:4px 0 0;font-size:17px;color:#0f172a;font-weight:800;">ĐĂNG NHẬP HỆ THỐNG LỊCH CÔNG TÁC</h2>
+      <p style="margin:4px 0 0;font-size:12px;color:#64748b;">Đăng nhập bằng tài khoản cố định của Khoa / Phòng / Điểm Y tế</p>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Tên đăng nhập (User) *</label>
+      <input type="text" class="form-control" id="loginUsernameInput" list="fixedUsersDatalist" placeholder="Nhập user (vd: tythunglong, phongdanso...)" autocomplete="username" />
+      <datalist id="fixedUsersDatalist">
+        <option value="tythunglong">Admin – Phòng Hành chính, BGĐ</option>
+        <option value="phongdanso">Phòng Dân số</option>
+        <option value="khoaduoc">Khoa Dược</option>
+        <option value="khoakhambenh">Khoa Khám bệnh</option>
+        <option value="khoaphongbenh">Khoa Phòng bệnh</option>
+        <option value="diemyte">Điểm Y tế 2</option>
+      </datalist>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Mật khẩu (Password) *</label>
+      <div style="display:flex;gap:6px;">
+        <input type="password" class="form-control" id="loginPasswordInput" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
+        <button type="button" class="btn btn-secondary btn-sm" id="btnToggleLoginPwdVis" style="flex-shrink:0;min-width:58px;">Hiện</button>
+      </div>
+      <div style="font-size:11px;color:#64748b;margin-top:4px;">Quy chuẩn mật khẩu: tối thiểu 8 ký tự, gồm chữ HOA, chữ thường, chữ số và ký tự đặc biệt.</div>
+    </div>
+
+    <div id="loginErrorMsg" class="hidden" style="background:#ffe4e6;color:#9f1239;border:1px solid #fecdd3;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:10px;"></div>
+
+    <button type="button" class="btn btn-primary btn-block" id="btnSubmitUserLogin" style="margin-bottom:10px;">Đăng nhập hệ thống</button>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;border-top:1px solid #e2e8f0;padding-top:10px;">
+      <button type="button" class="link-btn" id="btnOpenForgotPasswordModal">Quên mật khẩu? Gửi yêu cầu về Admin cấp lại</button>
+    </div>
+  </div>
+</div>
+
+<!-- Thanh hiển thị tài khoản đang đăng nhập -->
+<div id="loggedInAccountBar" class="no-print hidden" style="background:#0b3335;color:#ecfdf5;border-bottom:1px solid #115e59;padding:6px 14px;font-size:12px;">
+  <div style="max-width:1200px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+      <span>👤 Tài khoản: <b id="barUserName" style="color:#5eead4;">—</b></span>
+      <span>•</span>
+      <span id="barDeptLabel" style="font-weight:600;">—</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button type="button" class="btn btn-secondary btn-sm" id="btnChangeOwnPassword" style="padding:3px 9px;font-size:11.5px;">Đổi mật khẩu</button>
+      <button type="button" class="btn btn-danger btn-sm" id="btnLogoutUser" style="padding:3px 9px;font-size:11.5px;">Đăng xuất</button>
+    </div>
+  </div>
+</div>
+
 <main class="container">
   <!-- Summary Cards & Global Banner (Hidden on Nhân sự, Thống kê, Thông tin) -->
   <div id="topOverviewBlock">
@@ -886,6 +942,15 @@
     <div class="card">
       <div class="card-title">Đăng Ký Lịch Trực & Lịch Công Tác Đột Xuất</div>
       <p class="card-desc">Hỗ trợ đăng ký theo Cả ngày, Buổi Sáng hoặc Buổi Chiều. Người gửi sớm hơn được ưu tiên xếp lịch trước; Admin phê duyệt sẽ tự động cập nhật vào bảng lịch.</p>
+
+      <div class="form-group" style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+          <label class="form-label" style="margin-bottom:0;color:#0f3d3e;">Tên cá nhân người đăng ký lịch *</label>
+          <span class="chip chip-teal" id="regAccountScopeBadge" style="margin:0;">Phạm vi: Toàn đơn vị</span>
+        </div>
+        <input type="text" class="form-control" id="regSubmitterNameInput" placeholder="Nhập họ tên cá nhân của bạn (để Admin biết ai đang đăng ký lịch)..." />
+        <div style="font-size:11.5px;color:#0f766e;margin-top:4px;" id="regAccountScopeHint">1 người có thể đăng ký lịch công tác cho cả Khoa, Phòng, Điểm Y tế của mình.</div>
+      </div>
 
       <div class="form-group">
         <label class="form-label">Nhân sự đăng ký * (chọn từ danh sách hoặc gõ tên để lọc)</label>
@@ -1184,6 +1249,18 @@
           </div>
         </div>
 
+        <div id="adminPasswordResetBox" class="admin-col hidden" style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px;margin-top:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <span style="font-size:12.5px;font-weight:800;color:#92400e;">Quản Lý Mật Khẩu User &amp; Yêu Cầu Cấp Lại Mật Khẩu</span>
+            <span class="chip chip-amber" id="pwdResetReqCountBadge" style="margin:0;">0 yêu cầu</span>
+          </div>
+          <div style="font-size:11.5px;color:#78350f;margin-bottom:8px;">Admin (<b>tythunglong</b>) xem yêu cầu quên mật khẩu và cấp lại mật khẩu mới (tối thiểu 8 ký tự: chữ HOA, chữ thường, số, ký tự đặc biệt).</div>
+          <div id="passwordResetRequestsList" style="margin-bottom:8px;"></div>
+          <div class="btn-toolbar" style="justify-content:center;margin-bottom:0;">
+            <button type="button" class="btn btn-amber btn-sm" id="btnAdminManagePasswords">Cấp lại / Đổi mật khẩu cho từng User</button>
+          </div>
+        </div>
+
         <div class="info-credit-centered">
           <div class="info-credit-line"><b>Quyền sở hữu &amp; sáng tạo hệ thống:</b> Nguyễn Đặng Quỳnh Lam</div>
           <div class="info-credit-line"><b>Đơn vị quản lý hệ thống:</b> Phòng Hành chính, tài chính, nhân sự</div>
@@ -1197,7 +1274,7 @@
     <div class="header-badges" style="margin-top:0;">
       <span class="badge-pill" id="roleBadge"><span class="dot"></span> Cá nhân</span>
       <span class="badge-pill" id="cloudBadge"><span class="dot"></span> Lưu cục bộ (Offline)</span>
-      <button type="button" class="btn-header" id="btnToggleAdmin">Đăng nhập Admin</button>
+      <button type="button" class="btn-header" id="btnToggleAdmin">Đăng xuất / Đổi tài khoản</button>
     </div>
   </section>
 
@@ -1306,6 +1383,100 @@
 
   
   const RECOVERY_ADMIN_EMAIL = "ndquynhlam@gmail.com";
+
+  /* =====================================================================
+     TÀI KHOẢN ĐĂNG NHẬP CỐ ĐỊNH & PHÂN QUYỀN ĐĂNG KÝ THEO KHOA / PHÒNG / ĐIỂM
+     ===================================================================== */
+  const FIXED_ACCOUNTS = {
+    tythunglong: {
+      username: "tythunglong",
+      label: "Admin (Phòng Hành chính, BGĐ)",
+      shortLabel: "Phòng Hành chính, BGĐ – Toàn đơn vị",
+      isAdmin: true,
+      allowedDepts: null,
+      defaultPass: "Tyt@2026"
+    },
+    phongdanso: {
+      username: "phongdanso",
+      label: "Phòng Dân số",
+      shortLabel: "Phòng Dân số",
+      isAdmin: false,
+      allowedDepts: ["Phòng Dân số"],
+      defaultPass: "Danso@2026"
+    },
+    khoaduoc: {
+      username: "khoaduoc",
+      label: "Khoa Dược",
+      shortLabel: "Khoa Dược",
+      isAdmin: false,
+      allowedDepts: ["Khoa Dược"],
+      defaultPass: "Duoc@2026"
+    },
+    khoakhambenh: {
+      username: "khoakhambenh",
+      label: "Khoa Khám bệnh",
+      shortLabel: "Khoa Khám bệnh",
+      isAdmin: false,
+      allowedDepts: ["Khoa Khám bệnh"],
+      defaultPass: "Khambenh@2026"
+    },
+    khoaphongbenh: {
+      username: "khoaphongbenh",
+      label: "Khoa Phòng bệnh",
+      shortLabel: "Khoa Phòng bệnh",
+      isAdmin: false,
+      allowedDepts: ["Khoa Phòng bệnh"],
+      defaultPass: "Phongbenh@2026"
+    },
+    diemyte: {
+      username: "diemyte",
+      label: "Điểm Y tế 2",
+      shortLabel: "Điểm Y tế 2",
+      isAdmin: false,
+      allowedDepts: ["Điểm Y tế 2"],
+      defaultPass: "Diemyte@2026"
+    }
+  };
+
+  const SESSION_AUTH_KEY = "tyt_auth_session_user_v1";
+  const SUBMITTER_NAME_STORAGE_KEY = "tyt_last_submitter_name_v1";
+
+  function validateStrongPassword(pwd) {
+    const s = String(pwd || "");
+    if (s.length < 8) return { ok: false, msg: "Mật khẩu phải có ít nhất 8 ký tự." };
+    if (!/[A-Z]/.test(s)) return { ok: false, msg: "Mật khẩu phải chứa ít nhất 1 ký tự IN HOA (A-Z)." };
+    if (!/[a-z]/.test(s)) return { ok: false, msg: "Mật khẩu phải chứa ít nhất 1 ký tự in thường (a-z)." };
+    if (!/[0-9]/.test(s)) return { ok: false, msg: "Mật khẩu phải chứa ít nhất 1 chữ số (0-9)." };
+    if (!/[^A-Za-z0-9]/.test(s)) return { ok: false, msg: "Mật khẩu phải chứa ít nhất 1 ký tự đặc biệt (vd: @, #, $, !, %, *...)." };
+    return { ok: true, msg: "" };
+  }
+
+  function getDefaultPasswordsMap() {
+    const map = {};
+    Object.keys(FIXED_ACCOUNTS).forEach(u => {
+      map[u] = FIXED_ACCOUNTS[u].defaultPass;
+    });
+    return map;
+  }
+
+  function getCurrentAccount() {
+    if (!state.currentUser) return null;
+    const key = String(state.currentUser).trim().toLowerCase();
+    return FIXED_ACCOUNTS[key] || null;
+  }
+
+  function canCurrentUserRegisterForStaff(staffObj) {
+    const acc = getCurrentAccount();
+    if (!acc) return false;
+    if (acc.isAdmin || !Array.isArray(acc.allowedDepts)) return true;
+    if (!staffObj) return false;
+    return acc.allowedDepts.includes(staffObj.dept) ||
+      (acc.allowedDepts.includes("Điểm Y tế 2") && staffObj.workLocation === "Điểm Y tế 2");
+  }
+
+  function getRegisterableStaffList() {
+    return state.staff.filter(s => canCurrentUserRegisterForStaff(s));
+  }
   const DEFAULT_LEADERS = [
     { id: "l01", role: "Quyền Giám đốc", name: "ĐD. CKI. Lê Quốc Bình" },
     { id: "l02", role: "Phó Giám đốc", name: "CN. Nguyễn Thị Mỹ Linh" },
@@ -1371,7 +1542,10 @@
     emailSubscribers: [],
     emailNotifications: [],
     customHolidays: {},
-    disabledHolidays: {}
+    disabledHolidays: {},
+    currentUser: null,
+    accountPasswords: getDefaultPasswordsMap(),
+    passwordResetRequests: []
   };
 
   function getCurrentSessionLabel() {
@@ -1639,7 +1813,9 @@
         emailSubscribers: state.emailSubscribers,
         emailNotifications: state.emailNotifications,
         customHolidays: state.customHolidays || {},
-        disabledHolidays: state.disabledHolidays || {}
+        disabledHolidays: state.disabledHolidays || {},
+        accountPasswords: state.accountPasswords || getDefaultPasswordsMap(),
+        passwordResetRequests: Array.isArray(state.passwordResetRequests) ? state.passwordResetRequests : []
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       if (syncCloud && state.cloud.connected && state.cloud.url) {
@@ -1677,7 +1853,20 @@
         if (parsed.disabledHolidays && typeof parsed.disabledHolidays === "object") {
           state.disabledHolidays = parsed.disabledHolidays;
         }
+        if (parsed.accountPasswords && typeof parsed.accountPasswords === "object") {
+          state.accountPasswords = Object.assign(getDefaultPasswordsMap(), parsed.accountPasswords);
+        }
+        if (Array.isArray(parsed.passwordResetRequests)) {
+          state.passwordResetRequests = parsed.passwordResetRequests;
+        }
       }
+      try {
+        const savedUser = sessionStorage.getItem(SESSION_AUTH_KEY);
+        if (savedUser && FIXED_ACCOUNTS[savedUser]) {
+          state.currentUser = savedUser;
+          state.isAdmin = !!FIXED_ACCOUNTS[savedUser].isAdmin;
+        }
+      } catch (_) {}
       const params = new URLSearchParams(window.location.search);
       const dbParam = params.get("db");
       const roomParam = params.get("room");
@@ -1713,6 +1902,8 @@
           emailNotifications: state.emailNotifications,
           customHolidays: state.customHolidays || {},
           disabledHolidays: state.disabledHolidays || {},
+          accountPasswords: state.accountPasswords || getDefaultPasswordsMap(),
+          passwordResetRequests: Array.isArray(state.passwordResetRequests) ? state.passwordResetRequests : [],
           updatedAt: Date.now()
         })
       });
@@ -1753,6 +1944,12 @@
         }
         if (data.disabledHolidays && typeof data.disabledHolidays === "object") {
           state.disabledHolidays = data.disabledHolidays;
+        }
+        if (data.accountPasswords && typeof data.accountPasswords === "object") {
+          state.accountPasswords = Object.assign(getDefaultPasswordsMap(), data.accountPasswords);
+        }
+        if (Array.isArray(data.passwordResetRequests)) {
+          state.passwordResetRequests = data.passwordResetRequests;
         }
         saveState(false);
         renderAll();
@@ -2628,22 +2825,59 @@
     const addStaffCard = document.getElementById("adminAddStaffCard");
     const adminCols = document.querySelectorAll(".admin-col");
 
+    const acc = getCurrentAccount();
+    state.isAdmin = !!(acc && acc.isAdmin);
+    const gate = document.getElementById("userLoginGate");
+    const accBar = document.getElementById("loggedInAccountBar");
+    if (gate) gate.classList.toggle("hidden", !!acc);
+    if (accBar) accBar.classList.toggle("hidden", !acc);
+
+    if (acc) {
+      const barUserEl = document.getElementById("barUserName");
+      const barDeptEl = document.getElementById("barDeptLabel");
+      if (barUserEl) barUserEl.textContent = acc.username;
+      if (barDeptEl) barDeptEl.textContent = acc.label;
+
+      const scopeBadge = document.getElementById("regAccountScopeBadge");
+      const scopeHint = document.getElementById("regAccountScopeHint");
+      if (scopeBadge) {
+        scopeBadge.textContent = acc.isAdmin
+          ? "Phạm vi: Toàn thể đơn vị (Admin)"
+          : `Phạm vi: ${acc.shortLabel}`;
+      }
+      if (scopeHint) {
+        scopeHint.textContent = acc.isAdmin
+          ? "Tài khoản Admin (tythunglong) có thể đăng ký và xếp lịch cho toàn thể đơn vị."
+          : `Tài khoản ${acc.username} chỉ được đăng ký lịch cho nhân sự thuộc ${acc.shortLabel}. 1 người có thể đăng ký lịch cho cả khoa/phòng/điểm của mình.`;
+      }
+      const subNameInp = document.getElementById("regSubmitterNameInput");
+      if (subNameInp && !subNameInp.value.trim()) {
+        try {
+          const savedSub = localStorage.getItem(`${SUBMITTER_NAME_STORAGE_KEY}_${acc.username}`);
+          if (savedSub) subNameInp.value = savedSub;
+        } catch (_) {}
+      }
+    }
+
     if (state.isAdmin) {
-      btn.textContent = "Thoát Admin";
+      btn.textContent = "Đăng xuất (tythunglong)";
       badge.classList.add("admin-active");
-      badge.innerHTML = `<span class="dot"></span> Quản trị viên (Admin)`;
+      badge.innerHTML = `<span class="dot"></span> Admin (${acc ? acc.username : "tythunglong"})`;
       cloudCard.classList.toggle("hidden", state.activeSheet !== "6");
       schedTools.classList.remove("hidden");
       addStaffCard.classList.remove("hidden"); addStaffCard.style.display = "";
       adminCols.forEach(el => el.classList.remove("hidden"));
     } else {
-      btn.textContent = "Đăng nhập Admin";
+      btn.textContent = acc ? `Đổi tài khoản (${acc.username})` : "Đăng nhập hệ thống";
       badge.classList.remove("admin-active");
-      badge.innerHTML = `<span class="dot"></span> Cá nhân`;
+      badge.innerHTML = `<span class="dot"></span> ${acc ? escapeHtml(acc.label) : "Chưa đăng nhập"}`;
       cloudCard.classList.add("hidden");
       schedTools.classList.add("hidden");
       addStaffCard.classList.add("hidden"); addStaffCard.style.display = "none";
       adminCols.forEach(el => el.classList.add("hidden"));
+    }
+    if (typeof renderPasswordResetRequestsAdmin === "function") {
+      renderPasswordResetRequestsAdmin();
     }
   }
 
@@ -2680,7 +2914,8 @@
     const sel = document.getElementById("regStaffSelect");
     if (!dd || !sel) return;
     const q = String(queryText || "").trim().toLowerCase();
-    const matches = state.staff.filter(s => {
+    const allowedList = getRegisterableStaffList();
+    const matches = allowedList.filter(s => {
       const full = `${s.name} – ${s.title} (${s.dept})`.toLowerCase();
       return !q || full.includes(q);
     });
@@ -2751,10 +2986,15 @@
     const curReg = regSel.value;
 
     let filterHtml = `<option value="ALL">Tất cả nhân sự (${state.staff.length})</option>`;
-    let regHtml = "";
     state.staff.forEach(s => {
       const label = `${s.name} – ${s.title} (${s.dept})`;
       filterHtml += `<option value="${s.id}">${escapeHtml(label)}</option>`;
+    });
+
+    const allowedRegList = getRegisterableStaffList();
+    let regHtml = "";
+    allowedRegList.forEach(s => {
+      const label = `${s.name} – ${s.title} (${s.dept})`;
       regHtml += `<option value="${s.id}">${escapeHtml(label)}</option>`;
     });
 
@@ -2772,10 +3012,11 @@
     populateFilterStaffDropdown("");
 
     regSel.innerHTML = regHtml;
-    if (curReg && getStaffById(curReg)) {
+    const curStaffObj = curReg ? getStaffById(curReg) : null;
+    if (curStaffObj && canCurrentUserRegisterForStaff(curStaffObj)) {
       regSel.value = curReg;
-    } else if (state.staff.length > 0) {
-      regSel.value = state.staff[0].id;
+    } else if (allowedRegList.length > 0) {
+      regSel.value = allowedRegList[0].id;
     }
     const searchInp = document.getElementById("regStaffSearchInput");
     if (searchInp && document.activeElement !== searchInp && !searchInp.value) {
@@ -2971,6 +3212,9 @@
           </div>
           <div style="font-size:12.5px;color:#334155;margin-top:4px;">
             Ngày: <b>${formatVNDate(r.date)}</b> • Buổi: <b>${escapeHtml(r.session)}</b> • Nội dung: <b>${escapeHtml(r.type)}</b>${r.workLocation ? ` • Trụ sở: <b>${escapeHtml(r.workLocation)}</b>` : ""}
+          </div>
+          <div style="font-size:11.5px;color:#0f3d3e;margin-top:3px;display:flex;flex-wrap:wrap;gap:8px;">
+            <span>👤 Người đăng ký: <b>${escapeHtml(r.submittedByName || "Chưa khai báo")}</b>${r.submittedByUser ? ` <span style="color:#64748b;">(${escapeHtml(r.submittedByUser)}${r.submittedByDeptLabel ? " – " + escapeHtml(r.submittedByDeptLabel) : ""})</span>` : ""}</span>
           </div>
           <div style="font-size:11.5px;color:#475569;margin-top:3px;display:flex;flex-wrap:wrap;gap:8px;">
             <span>🕒 Đăng ký lúc: <b>${escapeHtml(formatDateTimeVN(r.createdAt))}</b></span>
@@ -5358,13 +5602,261 @@ function formatTitleTitlePosExcel(st) {
       });
     });
 
-    document.getElementById("btnToggleAdmin").onclick = () => safeRun(() => {
-      if (state.isAdmin) {
-        state.isAdmin = false;
+    function performLogoutUser() {
+      state.currentUser = null;
+      state.isAdmin = false;
+      try { sessionStorage.removeItem(SESSION_AUTH_KEY); } catch (_) {}
+      const pwdInp = document.getElementById("loginPasswordInput");
+      if (pwdInp) pwdInp.value = "";
+      const errBox = document.getElementById("loginErrorMsg");
+      if (errBox) errBox.classList.add("hidden");
+      renderAll();
+    }
+
+    function openChangeOwnPasswordModal() {
+      const acc = getCurrentAccount();
+      if (!acc) return;
+      showModal(`Đổi Mật Khẩu Tài Khoản (${acc.username})`, `
+        <p style="font-size:12px;color:#475569;margin-top:0;">Đơn vị: <b>${escapeHtml(acc.label)}</b><br/>Mật khẩu mới phải có tối thiểu 8 ký tự, gồm chữ HOA, chữ thường, số và ký tự đặc biệt.</p>
+        <div class="form-group">
+          <label class="form-label">Mật khẩu hiện tại *</label>
+          <input type="password" class="form-control" id="ownOldPwdInput" placeholder="Nhập mật khẩu hiện tại..." />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mật khẩu mới *</label>
+          <input type="password" class="form-control" id="ownNewPwdInput" placeholder="VD: HungLong@2026" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Nhập lại mật khẩu mới *</label>
+          <input type="password" class="form-control" id="ownConfirmPwdInput" placeholder="Xác nhận mật khẩu mới..." />
+        </div>
+        <button type="button" class="btn btn-primary btn-block" id="btnSaveOwnNewPwd">Lưu mật khẩu mới</button>
+      `);
+      document.getElementById("btnSaveOwnNewPwd").onclick = () => safeRun(() => {
+        const oldP = document.getElementById("ownOldPwdInput").value;
+        const newP = document.getElementById("ownNewPwdInput").value;
+        const cfmP = document.getElementById("ownConfirmPwdInput").value;
+        const curSaved = (state.accountPasswords && state.accountPasswords[acc.username]) || acc.defaultPass;
+        if (oldP !== curSaved) {
+          showModal("Sai mật khẩu hiện tại", "<p style='color:#9f1239;margin:0;'>Mật khẩu hiện tại không chính xác.</p>");
+          return;
+        }
+        const check = validateStrongPassword(newP);
+        if (!check.ok) {
+          showModal("Mật khẩu chưa đạt chuẩn", `<p style='color:#9f1239;margin:0;'>${escapeHtml(check.msg)}</p>`);
+          return;
+        }
+        if (newP !== cfmP) {
+          showModal("Không khớp mật khẩu", "<p style='color:#9f1239;margin:0;'>Hai lần nhập mật khẩu mới chưa trùng khớp.</p>");
+          return;
+        }
+        if (!state.accountPasswords) state.accountPasswords = getDefaultPasswordsMap();
+        state.accountPasswords[acc.username] = newP;
+        saveState(true);
+        closeModal();
+        showModal("Thành Công", `<p style='margin:0;'>Đã cập nhật mật khẩu mới cho tài khoản <b>${escapeHtml(acc.username)}</b>.</p>`);
+      });
+    }
+
+    function openForgotPasswordRequestModal() {
+      const preUser = String(document.getElementById("loginUsernameInput")?.value || "").trim().toLowerCase();
+      const userOptions = Object.values(FIXED_ACCOUNTS).map(a =>
+        `<option value="${a.username}" ${preUser === a.username ? "selected" : ""}>${a.username} – ${escapeHtml(a.label)}</option>`
+      ).join("");
+
+      showModal("Yêu Cầu Admin Cấp Lại Mật Khẩu Mới", `
+        <p style="font-size:12.5px;color:#334155;margin-top:0;">
+          Chọn tài khoản bị quên mật khẩu và nhập họ tên người yêu cầu. Yêu cầu sẽ được gửi trực tiếp về <b>Admin (tythunglong)</b> để cấp lại mật khẩu mới.
+        </p>
+        <div class="form-group">
+          <label class="form-label">Tài khoản cần cấp lại mật khẩu (User) *</label>
+          <select class="form-control" id="forgotReqUserSelect">${userOptions}</select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Họ tên cá nhân gửi yêu cầu *</label>
+          <input type="text" class="form-control" id="forgotReqPersonInput" placeholder="Nhập họ tên người đề nghị cấp lại mật khẩu..." />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Ghi chú / Số điện thoại liên hệ</label>
+          <input type="text" class="form-control" id="forgotReqNoteInput" placeholder="Ghi chú thêm cho Admin (nếu có)..." />
+        </div>
+        <button type="button" class="btn btn-primary btn-block" id="btnSendForgotPwdReq">Gửi yêu cầu về Admin</button>
+      `);
+
+      document.getElementById("btnSendForgotPwdReq").onclick = () => safeRun(() => {
+        const u = document.getElementById("forgotReqUserSelect").value;
+        const person = document.getElementById("forgotReqPersonInput").value.trim();
+        const note = document.getElementById("forgotReqNoteInput").value.trim();
+        if (!u || !FIXED_ACCOUNTS[u]) {
+          showModal("Thiếu thông tin", "<p style='color:#9f1239;margin:0;'>Vui lòng chọn tài khoản User cần cấp lại mật khẩu.</p>");
+          return;
+        }
+        if (!person) {
+          showModal("Thiếu họ tên", "<p style='color:#9f1239;margin:0;'>Vui lòng nhập họ tên cá nhân gửi yêu cầu để Admin xác nhận.</p>");
+          return;
+        }
+        if (!Array.isArray(state.passwordResetRequests)) state.passwordResetRequests = [];
+        const reqItem = {
+          id: "pwr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          username: u,
+          accountLabel: FIXED_ACCOUNTS[u].label,
+          requestedBy: person,
+          note,
+          status: "pending",
+          createdAt: Date.now()
+        };
+        state.passwordResetRequests.unshift(reqItem);
+        dispatchEmailChangeNotification(
+          "Quên mật khẩu",
+          `Yêu cầu cấp lại mật khẩu cho user "${u}" (${FIXED_ACCOUNTS[u].label})`,
+          `Người gửi: ${person}${note ? " • Ghi chú: " + note : ""}`
+        );
+        saveState(true);
+        const mailSub = encodeURIComponent(`[Trạm Y Tế Hưng Long] Yêu cầu cấp lại mật khẩu user: ${u}`);
+        const mailBody = encodeURIComponent(
+          `Kính gửi Admin hệ thống Trạm Y tế xã Hưng Long,\n` +
+          `Tài khoản (User) quên mật khẩu: ${u} (${FIXED_ACCOUNTS[u].label})\n` +
+          `Người gửi yêu cầu: ${person}\n` +
+          `Ghi chú: ${note || "Không có"}\n` +
+          `Thời gian: ${new Date().toLocaleString("vi-VN")}`
+        );
+        const mailUrl = `mailto:${RECOVERY_ADMIN_EMAIL}?subject=${mailSub}&body=${mailBody}`;
+        showModal("Đã Gửi Yêu Cầu Về Admin", `
+          <p style="margin-top:0;font-size:13px;">Đã ghi nhận yêu cầu cấp lại mật khẩu cho tài khoản <b>${escapeHtml(u)}</b> gửi về <b>Admin (tythunglong)</b>.</p>
+          <p style="font-size:12px;color:#475569;">Nếu thiết bị chưa kết nối đồng bộ Cloud trực tuyến, bạn có thể bấm nút dưới đây để gửi nhanh qua email cho Admin:</p>
+          <a href="${mailUrl}" class="btn btn-secondary btn-sm btn-block" style="text-decoration:none;">Gửi email thông báo tới ${RECOVERY_ADMIN_EMAIL}</a>
+        `);
+      });
+    }
+
+    function openAdminManagePasswordsModal(preselectedUser = "phongdanso", reqIdToResolve = "") {
+      if (!state.isAdmin) return;
+      const opts = Object.values(FIXED_ACCOUNTS).map(a =>
+        `<option value="${a.username}" ${preselectedUser === a.username ? "selected" : ""}>${a.username} – ${escapeHtml(a.label)}</option>`
+      ).join("");
+
+      showModal("Admin Cấp Lại / Đặt Mật Khẩu Mới Cho User", `
+        <div class="form-group">
+          <label class="form-label">Chọn tài khoản User *</label>
+          <select class="form-control" id="adminTargetUserSelect">${opts}</select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mật khẩu mới cấp lại *</label>
+          <input type="text" class="form-control" id="adminSetNewPwdInput" placeholder="VD: Danso@2026 (≥8 ký tự, Hoa, thường, số, đặc biệt)" />
+          <div style="font-size:11px;color:#64748b;margin-top:4px;">Bắt buộc ≥ 8 ký tự, gồm ít nhất 1 chữ HOA, 1 chữ thường, 1 số và 1 ký tự đặc biệt.</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-block" id="btnAdminConfirmSetPwd">Cập nhật mật khẩu mới</button>
+      `);
+
+      document.getElementById("btnAdminConfirmSetPwd").onclick = () => safeRun(() => {
+        const targetUser = document.getElementById("adminTargetUserSelect").value;
+        const newPwd = document.getElementById("adminSetNewPwdInput").value.trim();
+        const check = validateStrongPassword(newPwd);
+        if (!check.ok) {
+          showModal("Mật khẩu không hợp lệ", `<p style='color:#9f1239;margin:0;'>${escapeHtml(check.msg)}</p>`);
+          return;
+        }
+        if (!state.accountPasswords) state.accountPasswords = getDefaultPasswordsMap();
+        state.accountPasswords[targetUser] = newPwd;
+        if (Array.isArray(state.passwordResetRequests)) {
+          state.passwordResetRequests.forEach(r => {
+            if ((reqIdToResolve && r.id === reqIdToResolve) || (r.username === targetUser && r.status === "pending")) {
+              r.status = "resolved";
+              r.resolvedAt = Date.now();
+            }
+          });
+        }
+        saveState(true);
         renderAll();
+        showModal("Đã Cấp Lại Mật Khẩu", `<p style='margin:0;'>Đã đặt mật khẩu mới cho tài khoản <b>${escapeHtml(targetUser)}</b> (${escapeHtml(FIXED_ACCOUNTS[targetUser]?.label || "")}).<br/>Mật khẩu mới: <b>${escapeHtml(newPwd)}</b></p>`);
+      });
+    }
+    window.__adminResolvePwdReq = function(reqId, username) {
+      safeRun(() => openAdminManagePasswordsModal(username, reqId));
+    };
+
+    window.renderPasswordResetRequestsAdmin = function() {
+      const box = document.getElementById("passwordResetRequestsList");
+      const badge = document.getElementById("pwdResetReqCountBadge");
+      if (!box) return;
+      const reqs = Array.isArray(state.passwordResetRequests) ? state.passwordResetRequests : [];
+      const pending = reqs.filter(r => r.status === "pending");
+      if (badge) badge.textContent = `${pending.length} chờ xử lý`;
+      if (!reqs.length) {
+        box.innerHTML = `<div style="font-size:12px;color:#78350f;background:#fff;border:1px dashed #fcd34d;border-radius:8px;padding:8px;">Chưa có yêu cầu quên mật khẩu nào.</div>`;
         return;
       }
-      openPinLoginModal();
+      box.innerHTML = reqs.slice(0, 15).map(r => `
+        <div style="background:#fff;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span><b>${escapeHtml(r.username)}</b> (${escapeHtml(r.accountLabel || "")})</span>
+            ${r.status === "pending"
+              ? `<span class="chip chip-rose" style="margin:0;">Chờ cấp lại</span>`
+              : `<span class="chip chip-emerald" style="margin:0;">Đã cấp lại</span>`}
+          </div>
+          <div style="color:#475569;margin-top:3px;">Người gửi: <b>${escapeHtml(r.requestedBy || "—")}</b> • Lúc: ${escapeHtml(formatDateTimeVN(r.createdAt))}${r.note ? ` • Ghi chú: ${escapeHtml(r.note)}` : ""}</div>
+          ${r.status === "pending" ? `<div style="margin-top:6px;"><button type="button" class="btn btn-primary btn-sm" onclick="window.__adminResolvePwdReq('${r.id}','${r.username}')">Cấp lại mật khẩu mới</button></div>` : ""}
+        </div>
+      `).join("");
+    };
+
+    document.getElementById("btnSubmitUserLogin")?.addEventListener("click", () => safeRun(() => {
+      const rawUser = String(document.getElementById("loginUsernameInput")?.value || "").trim().toLowerCase();
+      const pwd = String(document.getElementById("loginPasswordInput")?.value || "");
+      const errBox = document.getElementById("loginErrorMsg");
+      const showLoginErr = (msg) => {
+        if (errBox) {
+          errBox.textContent = msg;
+          errBox.classList.remove("hidden");
+        }
+      };
+
+      const acc = FIXED_ACCOUNTS[rawUser];
+      if (!acc) {
+        showLoginErr("Tên đăng nhập (User) không tồn tại. Các user hợp lệ: tythunglong, phongdanso, khoaduoc, khoakhambenh, khoaphongbenh, diemyte.");
+        return;
+      }
+      const pwdRule = validateStrongPassword(pwd);
+      if (!pwdRule.ok) {
+        showLoginErr("Mật khẩu không đúng quy chuẩn (" + pwdRule.msg + ")");
+        return;
+      }
+      const expectedPwd = (state.accountPasswords && state.accountPasswords[rawUser]) || acc.defaultPass;
+      if (pwd !== expectedPwd) {
+        showLoginErr("Mật khẩu không chính xác. Nếu quên mật khẩu, vui lòng bấm 'Quên mật khẩu?' để gửi yêu cầu về Admin cấp lại.");
+        return;
+      }
+
+      if (errBox) errBox.classList.add("hidden");
+      state.currentUser = rawUser;
+      state.isAdmin = !!acc.isAdmin;
+      try { sessionStorage.setItem(SESSION_AUTH_KEY, rawUser); } catch (_) {}
+      renderAll();
+    }));
+
+    document.getElementById("loginPasswordInput")?.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        document.getElementById("btnSubmitUserLogin")?.click();
+      }
+    });
+
+    document.getElementById("btnToggleLoginPwdVis")?.addEventListener("click", () => {
+      const inp = document.getElementById("loginPasswordInput");
+      const btn = document.getElementById("btnToggleLoginPwdVis");
+      if (!inp || !btn) return;
+      const isPwd = inp.type === "password";
+      inp.type = isPwd ? "text" : "password";
+      btn.textContent = isPwd ? "Ẩn" : "Hiện";
+    });
+
+    document.getElementById("btnOpenForgotPasswordModal")?.addEventListener("click", () => safeRun(openForgotPasswordRequestModal));
+    document.getElementById("btnAdminManagePasswords")?.addEventListener("click", () => safeRun(() => openAdminManagePasswordsModal("phongdanso", "")));
+    document.getElementById("btnLogoutUser")?.addEventListener("click", () => safeRun(performLogoutUser));
+    document.getElementById("btnChangeOwnPassword")?.addEventListener("click", () => safeRun(openChangeOwnPasswordModal));
+
+    document.getElementById("btnToggleAdmin").onclick = () => safeRun(() => {
+      performLogoutUser();
     });
 
     document.getElementById("btnToggleCloudPanel").onclick = () => safeRun(() => {
@@ -5915,6 +6407,21 @@ function formatTitleTitlePosExcel(st) {
     });
 
     document.getElementById("btnSubmitReg").onclick = () => safeRun(() => {
+      const acc = getCurrentAccount();
+      if (!acc) {
+        showModal("Chưa đăng nhập", "<p>Vui lòng đăng nhập tài khoản trước khi đăng ký lịch.</p>");
+        return;
+      }
+      const submitterName = String(document.getElementById("regSubmitterNameInput")?.value || "").trim();
+      if (!submitterName) {
+        showModal("Thiếu tên người đăng ký", "<p>Vui lòng nhập <b>Tên cá nhân người đăng ký lịch</b> để Admin biết ai đang thực hiện đăng ký.</p>");
+        document.getElementById("regSubmitterNameInput")?.focus();
+        return;
+      }
+      try {
+        localStorage.setItem(`${SUBMITTER_NAME_STORAGE_KEY}_${acc.username}`, submitterName);
+      } catch (_) {}
+
       const staffId = document.getElementById("regStaffSelect").value;
       const singleDate = document.getElementById("regDateInput").value;
       const targetDates = selectedRegDates.length > 0 ? [...selectedRegDates] : (singleDate ? [singleDate] : []);
@@ -5928,6 +6435,10 @@ function formatTitleTitlePosExcel(st) {
       }
 
       const st = getStaffById(staffId);
+      if (!canCurrentUserRegisterForStaff(st)) {
+        showModal("Ngoài phạm vi tài khoản", `<p>Tài khoản <b>${escapeHtml(acc.username)}</b> (${escapeHtml(acc.label)}) chỉ được đăng ký lịch cho nhân sự thuộc <b>${escapeHtml(acc.shortLabel)}</b>.</p>`);
+        return;
+      }
       if ((type === "Trực điểm chính" || type === "Trực ĐYT 2") && st && st.isAdminOnly) {
         showModal("Không hợp lệ", `<p>Nhân sự <b>${escapeHtml(st.name)}</b> đang ở chế độ <b>Hành chính (không trực)</b>.</p>`);
         return;
@@ -5946,7 +6457,8 @@ function formatTitleTitlePosExcel(st) {
       showModal("Kiểm Tra Thông Tin Trước Khi Gửi", `
         <p style="margin-top:0;font-size:12.5px;color:#475569;">Vui lòng kiểm tra lại toàn bộ thông tin bên dưới trước khi gửi đăng ký:</p>
         <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px;font-size:13px;margin-bottom:10px;">
-          <div><b>Nhân sự:</b> ${escapeHtml(st ? `${st.name} (${st.dept})` : "")}</div>
+          <div><b>Người khai báo đăng ký:</b> ${escapeHtml(submitterName)} (${escapeHtml(acc.username)})</div>
+          <div><b>Nhân sự được đăng ký:</b> ${escapeHtml(st ? `${st.name} (${st.dept})` : "")}</div>
           <div><b>Số lượng ngày (${targetDates.length}):</b> ${escapeHtml(targetDates.map(formatVNDate).join(", "))}</div>
           <div><b>Buổi:</b> ${escapeHtml(session)}</div>
           <div><b>Nội dung:</b> ${escapeHtml(type)}</div>
@@ -5971,6 +6483,9 @@ function formatTitleTitlePosExcel(st) {
             type,
             workLocation,
             note,
+            submittedByName: submitterName,
+            submittedByUser: acc.username,
+            submittedByDeptLabel: acc.shortLabel,
             status: "pending",
             createdAt: Date.now() + i
           });
@@ -5980,8 +6495,8 @@ function formatTitleTitlePosExcel(st) {
         selectedRegDates = [];
         dispatchEmailChangeNotification(
           "Đăng ký mới",
-          `${st ? st.name : "Nhân sự"} đăng ký "${type}" (${targetDates.length} ngày)`,
-          `Ngày: ${targetDates.map(formatVNDate).join(", ")} • Buổi: ${session}${note ? " • Ghi chú: " + note : ""}`,
+          `${submitterName} (${acc.username}) đăng ký "${type}" cho ${st ? st.name : "Nhân sự"} (${targetDates.length} ngày)`,
+          `Người khai báo: ${submitterName} • Ngày: ${targetDates.map(formatVNDate).join(", ")} • Buổi: ${session}${note ? " • Ghi chú: " + note : ""}`,
           targetDates
         );
         saveState();
