@@ -897,8 +897,8 @@
           <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:6px 10px;border:1px solid var(--slate-300);border-radius:8px;background:#fff;cursor:pointer;">
             <input type="checkbox" id="chkOnlyWarnings" /> Chỉ ngày có cảnh báo
           </label>
-          <button type="button" class="btn btn-primary btn-sm admin-col hidden" id="btnExportExcel">Xuất Excel (.xlsx)</button>
-          <button type="button" class="btn btn-secondary btn-sm admin-col hidden" id="btnImportExcelTrigger">Nhập Excel (.xlsx)</button>
+          <button type="button" class="btn btn-primary btn-sm user-excel-col hidden" id="btnExportExcel">Xuất Excel (.xlsx)</button>
+          <button type="button" class="btn btn-secondary btn-sm user-excel-col hidden" id="btnImportExcelTrigger">Nhập Excel (.xlsx)</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnPrint">In / Lưu PDF</button>
           <input type="file" id="inputExcelFile" accept=".xlsx,.xls" class="hidden" />
         </div>
@@ -2825,6 +2825,7 @@
     const schedTools = document.getElementById("adminScheduleTools");
     const addStaffCard = document.getElementById("adminAddStaffCard");
     const adminCols = document.querySelectorAll(".admin-col");
+    const userExcelCols = document.querySelectorAll(".user-excel-col");
 
     const acc = getCurrentAccount();
     state.isAdmin = !!(acc && acc.isAdmin);
@@ -2868,6 +2869,7 @@
       schedTools.classList.remove("hidden");
       addStaffCard.classList.remove("hidden"); addStaffCard.style.display = "";
       adminCols.forEach(el => el.classList.remove("hidden"));
+      userExcelCols.forEach(el => el.classList.remove("hidden"));
     } else {
       btn.textContent = acc ? `Đổi tài khoản (${acc.username})` : "Đăng nhập hệ thống";
       badge.classList.remove("admin-active");
@@ -2876,6 +2878,7 @@
       schedTools.classList.add("hidden");
       addStaffCard.classList.add("hidden"); addStaffCard.style.display = "none";
       adminCols.forEach(el => el.classList.add("hidden"));
+      userExcelCols.forEach(el => el.classList.toggle("hidden", !acc));
     }
     if (typeof renderPasswordResetRequestsAdmin === "function") {
       renderPasswordResetRequestsAdmin();
