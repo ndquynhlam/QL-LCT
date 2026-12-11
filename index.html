@@ -609,11 +609,6 @@
     .form-control { font-size: 13.5px; padding: 8px 10px; }
     .btn-sm { padding: 6px 9px; font-size: 11.5px; }
   }
-  @media print {
-    .app-header, .bottom-nav, .no-print { display: none !important; }
-    body { background: #fff; padding: 0; }
-    .card { box-shadow: none; border: none; padding: 0; }
-  }
 
   .info-hero-card {
     text-align: center;
@@ -899,8 +894,7 @@
           </label>
           <button type="button" class="btn btn-primary btn-sm user-excel-col hidden" id="btnExportExcel">Xuất Excel (.xlsx)</button>
           <button type="button" class="btn btn-secondary btn-sm user-excel-col hidden" id="btnImportExcelTrigger">Nhập Excel (.xlsx)</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btnPrint">In / Lưu PDF</button>
-          <input type="file" id="inputExcelFile" accept=".xlsx,.xls" class="hidden" />
+<input type="file" id="inputExcelFile" accept=".xlsx,.xls" class="hidden" />
         </div>
       </div>
 
@@ -5892,6 +5886,7 @@ function formatTitleTitlePosExcel(st) {
     });
 
     function performLogoutUser() {
+      clearIdleSessionTracking();
       state.currentUser = null;
       state.isAdmin = false;
       try { sessionStorage.removeItem(SESSION_AUTH_KEY); } catch (_) {}
@@ -5921,12 +5916,13 @@ function formatTitleTitlePosExcel(st) {
         </div>
         <button type="button" class="btn btn-primary btn-block" id="btnSaveOwnNewPwd">Lưu mật khẩu mới</button>
       `);
-      document.getElementById("btnSaveOwnNewPwd").onclick = () => safeRun(() => {
+      document.getElementById("btnSaveOwnNewPwd").onclick = () => safeRun(async () => {
         const oldP = document.getElementById("ownOldPwdInput").value;
         const newP = document.getElementById("ownNewPwdInput").value;
         const cfmP = document.getElementById("ownConfirmPwdInput").value;
         const curSaved = (state.accountPasswords && state.accountPasswords[acc.username]) || acc.defaultPass;
-        if (oldP !== curSaved) {
+        const isOldValid = await verifyPasswordHash(oldP, curSaved);
+        if (!isOldValid) {
           showModal("Sai mật khẩu hiện tại", "<p style='color:#9f1239;margin:0;'>Mật khẩu hiện tại không chính xác.</p>");
           return;
         }
@@ -5940,10 +5936,11 @@ function formatTitleTitlePosExcel(st) {
           return;
         }
         if (!state.accountPasswords) state.accountPasswords = getDefaultPasswordsMap();
-        state.accountPasswords[acc.username] = newP;
+        state.accountPasswords[acc.username] = await hashPasswordWithSalt(newP);
+        touchUserActivity(true);
         saveState(true);
         closeModal();
-        showModal("Thành Công", `<p style='margin:0;'>Đã cập nhật mật khẩu mới cho tài khoản <b>${escapeHtml(acc.username)}</b>.</p>`);
+        showModal("Thành Công", `<p style='margin:0;'>Đã cập nhật mật khẩu mới (mã hóa SHA-256) cho tài khoản <b>${escapeHtml(acc.username)}</b>.</p>`);
       });
     }
 
@@ -6037,7 +6034,7 @@ function formatTitleTitlePosExcel(st) {
         <button type="button" class="btn btn-primary btn-block" id="btnAdminConfirmSetPwd">Cập nhật mật khẩu mới</button>
       `);
 
-      document.getElementById("btnAdminConfirmSetPwd").onclick = () => safeRun(() => {
+      document.getElementById("btnAdminConfirmSetPwd").onclick = () => safeRun(async () => {
         const targetUser = document.getElementById("adminTargetUserSelect").value;
         const newPwd = document.getElementById("adminSetNewPwdInput").value.trim();
         const check = validateStrongPassword(newPwd);
@@ -6046,7 +6043,7 @@ function formatTitleTitlePosExcel(st) {
           return;
         }
         if (!state.accountPasswords) state.accountPasswords = getDefaultPasswordsMap();
-        state.accountPasswords[targetUser] = newPwd;
+        state.accountPasswords[targetUser] = await hashPasswordWithSalt(newPwd);
         if (Array.isArray(state.passwordResetRequests)) {
           state.passwordResetRequests.forEach(r => {
             if ((reqIdToResolve && r.id === reqIdToResolve) || (r.username === targetUser && r.status === "pending")) {
@@ -6089,7 +6086,7 @@ function formatTitleTitlePosExcel(st) {
       `).join("");
     };
 
-    document.getElementById("btnSubmitUserLogin")?.addEventListener("click", () => safeRun(() => {
+    document.getElementById("btnSubmitUserLogin")?.addEventListener("click", () => safeRun(async () => {
       const rawUser = String(document.getElementById("loginUsernameInput")?.value || "").trim().toLowerCase();
       const pwd = String(document.getElementById("loginPasswordInput")?.value || "");
       const errBox = document.getElementById("loginErrorMsg");
@@ -6100,26 +6097,50 @@ function formatTitleTitlePosExcel(st) {
         }
       };
 
+      const lockRemSec = getRemainingLockoutSeconds();
+      if (lockRemSec > 0) {
+        showLoginErr(`Bạn đã nhập sai quá ${MAX_FAILED_ATTEMPTS} lần. Tạm khóa đăng nhập trong ${formatDurationMMSS(lockRemSec)} để bảo vệ hệ thống.`);
+        return;
+      }
+
       const acc = FIXED_ACCOUNTS[rawUser];
       if (!acc) {
-        showLoginErr("Tên đăng nhập (User) không tồn tại. Các user hợp lệ: tythunglong, phongdanso, khoaduoc, khoakhambenh, khoaphongbenh, diemyte.");
+        const th = recordFailedLoginAttempt();
+        if (th.lockedUntil > Date.now()) {
+          showLoginErr(`Nhập sai quá ${MAX_FAILED_ATTEMPTS} lần. Tạm khóa đăng nhập trong 05:00.`);
+        } else {
+          showLoginErr(`Tên đăng nhập (User) không tồn tại (còn ${MAX_FAILED_ATTEMPTS - th.failedCount} lần thử).`);
+        }
         return;
       }
       const pwdRule = validateStrongPassword(pwd);
       if (!pwdRule.ok) {
-        showLoginErr("Mật khẩu không đúng quy chuẩn (" + pwdRule.msg + ")");
+        const th = recordFailedLoginAttempt();
+        if (th.lockedUntil > Date.now()) {
+          showLoginErr(`Nhập sai quá ${MAX_FAILED_ATTEMPTS} lần. Tạm khóa đăng nhập trong 05:00.`);
+        } else {
+          showLoginErr(`Mật khẩu không đúng quy chuẩn (${pwdRule.msg}) • Còn ${MAX_FAILED_ATTEMPTS - th.failedCount} lần thử.`);
+        }
         return;
       }
       const expectedPwd = (state.accountPasswords && state.accountPasswords[rawUser]) || acc.defaultPass;
-      if (pwd !== expectedPwd) {
-        showLoginErr("Mật khẩu không chính xác. Nếu quên mật khẩu, vui lòng bấm 'Quên mật khẩu?' để gửi yêu cầu về Admin cấp lại.");
+      const matched = await verifyPasswordHash(pwd, expectedPwd);
+      if (!matched) {
+        const th = recordFailedLoginAttempt();
+        if (th.lockedUntil > Date.now()) {
+          showLoginErr(`Nhập sai quá ${MAX_FAILED_ATTEMPTS} lần. Tạm khóa đăng nhập trong 05:00.`);
+        } else {
+          showLoginErr(`Mật khẩu không chính xác (còn ${MAX_FAILED_ATTEMPTS - th.failedCount} lần thử). Nếu quên mật khẩu, vui lòng bấm 'Quên mật khẩu?' để gửi yêu cầu về Admin cấp lại.`);
+        }
         return;
       }
 
+      clearThrottleState();
       if (errBox) errBox.classList.add("hidden");
       state.currentUser = rawUser;
       state.isAdmin = !!acc.isAdmin;
       try { sessionStorage.setItem(SESSION_AUTH_KEY, rawUser); } catch (_) {}
+      touchUserActivity(true);
       renderAll();
     }));
 
@@ -6293,9 +6314,7 @@ function formatTitleTitlePosExcel(st) {
       if (presenceSessionSel) presenceSessionSel.value = curSess;
       renderTodayPresence();
     });
-
-    document.getElementById("btnPrint").onclick = () => safeRun(() => window.print());
-    document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
+document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
       if (!state.isAdmin) return;
       confirmActionWarningModal({
         title: "Cảnh Báo Xếp Lịch Tự Động Cả Tháng",
@@ -6864,6 +6883,271 @@ function formatTitleTitlePosExcel(st) {
     document.getElementById("btnOpenEmailRecoveryFromSheet6")?.addEventListener("click", () => safeRun(openAdminEmailRecoveryModal));
     document.getElementById("btnSendRecoveryEmailNow")?.addEventListener("click", () => safeRun(openAdminEmailRecoveryModal));
 
+
+  /* =====================================================================
+     BẢO MẬT NÂNG CAO, MÃ HÓA SHA-256 + SALT & TỰ ĐỘNG ĐĂNG XUẤT SAU 3 GIỜ
+     ===================================================================== */
+  const IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 giờ = 10.800.000 ms
+  const LAST_ACTIVITY_KEY = "tyt_last_activity_ts_v1";
+  const SESSION_EXPIRES_KEY = "tyt_session_expires_ts_v1";
+  const LOGIN_THROTTLE_KEY = "tyt_login_throttle_v1";
+  const MAX_FAILED_ATTEMPTS = 5;
+  const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // Khóa tạm 5 phút khi sai 5 lần
+  let idleLogoutTimer = null;
+  let idleCountdownTicker = null;
+
+  function _bytesToHex(buf) {
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function _generateSaltHex() {
+    if (window.crypto && window.crypto.getRandomValues) {
+      const arr = new Uint8Array(16);
+      window.crypto.getRandomValues(arr);
+      return _bytesToHex(arr);
+    }
+    return String(Date.now()) + "_" + Math.random().toString(36).slice(2, 12);
+  }
+
+  async function hashPasswordWithSalt(plainText, existingSalt = "") {
+    const pwd = String(plainText || "");
+    if (pwd.startsWith("sha256$")) return pwd;
+    const salt = existingSalt || _generateSaltHex();
+    if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+      try {
+        const enc = new TextEncoder().encode(`${salt}:${pwd}`);
+        const digest = await window.crypto.subtle.digest("SHA-256", enc);
+        return `sha256$${salt}$${_bytesToHex(digest)}`;
+      } catch (_) {}
+    }
+    // Fallback deterministic hash when subtle crypto is unavailable on non-secure context
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    const combined = `${salt}:${pwd}`;
+    for (let i = 0; i < combined.length; i++) {
+      const ch = combined.charCodeAt(i);
+      h1 ^= ch;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 = (Math.imul(h2 ^ ch, 31) + i) >>> 0;
+    }
+    return `sha256$${salt}$${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+  }
+
+  async function verifyPasswordHash(plainText, storedValue) {
+    const rawStored = String(storedValue || "");
+    const inputPwd = String(plainText || "");
+    if (!rawStored) return false;
+    if (rawStored.startsWith("sha256$")) {
+      const parts = rawStored.split("$");
+      if (parts.length >= 3) {
+        const salt = parts[1];
+        const recomputed = await hashPasswordWithSalt(inputPwd, salt);
+        return recomputed === rawStored;
+      }
+      return false;
+    }
+    return inputPwd === rawStored;
+  }
+
+  async function upgradeStoredPasswordsToHashed() {
+    if (!state.accountPasswords || typeof state.accountPasswords !== "object") {
+      state.accountPasswords = getDefaultPasswordsMap();
+    }
+    let changed = false;
+    const keys = Object.keys(FIXED_ACCOUNTS);
+    for (const u of keys) {
+      const val = state.accountPasswords[u];
+      if (!val) {
+        state.accountPasswords[u] = await hashPasswordWithSalt(FIXED_ACCOUNTS[u].defaultPass);
+        changed = true;
+      } else if (!String(val).startsWith("sha256$")) {
+        state.accountPasswords[u] = await hashPasswordWithSalt(String(val));
+        changed = true;
+      }
+    }
+    if (changed) {
+      saveState(false);
+    }
+  }
+
+  function getThrottleState() {
+    try {
+      const raw = sessionStorage.getItem(LOGIN_THROTTLE_KEY) || localStorage.getItem(LOGIN_THROTTLE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return {
+            failedCount: Number(parsed.failedCount || 0),
+            lockedUntil: Number(parsed.lockedUntil || 0)
+          };
+        }
+      }
+    } catch (_) {}
+    return { failedCount: 0, lockedUntil: 0 };
+  }
+
+  function setThrottleState(failedCount, lockedUntil) {
+    const payload = JSON.stringify({ failedCount: Number(failedCount || 0), lockedUntil: Number(lockedUntil || 0) });
+    try { sessionStorage.setItem(LOGIN_THROTTLE_KEY, payload); } catch (_) {}
+    try { localStorage.setItem(LOGIN_THROTTLE_KEY, payload); } catch (_) {}
+  }
+
+  function clearThrottleState() {
+    try { sessionStorage.removeItem(LOGIN_THROTTLE_KEY); } catch (_) {}
+    try { localStorage.removeItem(LOGIN_THROTTLE_KEY); } catch (_) {}
+  }
+
+  function recordFailedLoginAttempt() {
+    const cur = getThrottleState();
+    const now = Date.now();
+    if (cur.lockedUntil > now) {
+      return cur;
+    }
+    const nextCount = (cur.failedCount || 0) + 1;
+    if (nextCount >= MAX_FAILED_ATTEMPTS) {
+      const lockTs = now + LOCKOUT_DURATION_MS;
+      setThrottleState(nextCount, lockTs);
+      return { failedCount: nextCount, lockedUntil: lockTs };
+    }
+    setThrottleState(nextCount, 0);
+    return { failedCount: nextCount, lockedUntil: 0 };
+  }
+
+  function getRemainingLockoutSeconds() {
+    const cur = getThrottleState();
+    const remMs = (cur.lockedUntil || 0) - Date.now();
+    return remMs > 0 ? Math.ceil(remMs / 1000) : 0;
+  }
+
+  function formatDurationMMSS(totalSec) {
+    const s = Math.max(0, Number(totalSec || 0));
+    const mins = Math.floor(s / 60);
+    const secs = s % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function getLastActivityTimestamp() {
+    try {
+      const v = Number(sessionStorage.getItem(LAST_ACTIVITY_KEY) || 0);
+      if (v > 0) return v;
+    } catch (_) {}
+    return 0;
+  }
+
+  function touchUserActivity(forceResetTimer = false) {
+    if (!state.currentUser) return;
+    const now = Date.now();
+    const prevAct = getLastActivityTimestamp();
+    if (!forceResetTimer && prevAct > 0 && (now - prevAct) < 2000) {
+      return;
+    }
+    try {
+      sessionStorage.setItem(LAST_ACTIVITY_KEY, String(now));
+      sessionStorage.setItem(SESSION_EXPIRES_KEY, String(now + IDLE_TIMEOUT_MS));
+    } catch (_) {}
+    scheduleIdleLogoutCheck();
+  }
+
+  function clearIdleSessionTracking() {
+    if (idleLogoutTimer) {
+      clearTimeout(idleLogoutTimer);
+      idleLogoutTimer = null;
+    }
+    try {
+      sessionStorage.removeItem(LAST_ACTIVITY_KEY);
+      sessionStorage.removeItem(SESSION_EXPIRES_KEY);
+    } catch (_) {}
+  }
+
+  function expireSessionDueToInactivity() {
+    if (!state.currentUser) return;
+    clearIdleSessionTracking();
+    state.currentUser = null;
+    state.isAdmin = false;
+    try { sessionStorage.removeItem(SESSION_AUTH_KEY); } catch (_) {}
+    const pwdInp = document.getElementById("loginPasswordInput");
+    if (pwdInp) pwdInp.value = "";
+    renderAll();
+    showModal(
+      "Phiên Làm Việc Đã Hết Hạn (3 Giờ)",
+      "<p style='margin:0;color:#0f172a;font-size:13.5px;'>Hệ thống đã tự động đăng xuất sau <b>3 giờ không có thao tác</b> để bảo vệ dữ liệu đơn vị. Vui lòng đăng nhập lại để tiếp tục làm việc.</p>"
+    );
+  }
+
+  function scheduleIdleLogoutCheck() {
+    if (idleLogoutTimer) {
+      clearTimeout(idleLogoutTimer);
+      idleLogoutTimer = null;
+    }
+    if (!state.currentUser) return;
+    const lastAct = getLastActivityTimestamp() || Date.now();
+    const elapsed = Date.now() - lastAct;
+    const remaining = IDLE_TIMEOUT_MS - elapsed;
+    if (remaining <= 0) {
+      expireSessionDueToInactivity();
+      return;
+    }
+    idleLogoutTimer = setTimeout(() => {
+      safeRun(() => {
+        const latestAct = getLastActivityTimestamp() || lastAct;
+        if ((Date.now() - latestAct) >= IDLE_TIMEOUT_MS) {
+          expireSessionDueToInactivity();
+        } else {
+          scheduleIdleLogoutCheck();
+        }
+      });
+    }, Math.min(remaining + 250, 2147483647));
+  }
+
+  function initSecurityHardening() {
+    // 1. Chặn phím tắt In / Lưu trang (Ctrl+P / Cmd+P / Ctrl+S / Cmd+S)
+    window.addEventListener("keydown", (ev) => {
+      const key = String(ev.key || "").toLowerCase();
+      if ((ev.ctrlKey || ev.metaKey) && (key === "p" || key === "s")) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    }, true);
+
+    window.addEventListener("beforeprint", (ev) => {
+      if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+    });
+
+    // 2. Theo dõi thao tác người dùng để tính mốc tự động đăng xuất sau 3 giờ
+    const activityEvents = ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "click", "pointerdown"];
+    activityEvents.forEach(evtName => {
+      document.addEventListener(evtName, () => {
+        if (state.currentUser) {
+          touchUserActivity(false);
+        }
+      }, { passive: true, capture: true });
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && state.currentUser) {
+        const lastAct = getLastActivityTimestamp();
+        if (lastAct > 0 && (Date.now() - lastAct) >= IDLE_TIMEOUT_MS) {
+          expireSessionDueToInactivity();
+        } else {
+          scheduleIdleLogoutCheck();
+        }
+      }
+    });
+
+    // 3. Kiểm tra phiên đang lưu khi mở/tải lại trang
+    if (state.currentUser) {
+      const lastAct = getLastActivityTimestamp();
+      if (lastAct > 0 && (Date.now() - lastAct) >= IDLE_TIMEOUT_MS) {
+        state.currentUser = null;
+        state.isAdmin = false;
+        try { sessionStorage.removeItem(SESSION_AUTH_KEY); } catch (_) {}
+        clearIdleSessionTracking();
+      } else {
+        touchUserActivity(true);
+      }
+    }
+  }
+
   /* Init */
   loadState();
   bindEvents();
@@ -6872,6 +7156,8 @@ function formatTitleTitlePosExcel(st) {
     document.getElementById("inputRoomId").value = state.cloud.room;
     startCloudSync();
   }
+  initSecurityHardening();
+  upgradeStoredPasswordsToHashed();
   renderAll();
 })();
 </script>
