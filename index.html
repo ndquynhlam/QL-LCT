@@ -4848,15 +4848,109 @@
     return arr;
   }
 
+
+  const UNIT_EXCEL_HEADER_MAP = {
+    "Phòng Dân số": {
+      line1: "TRẠM Y TẾ XÃ HƯNG LONG",
+      line2: "PHÒNG DÂN SỐ, TRẺ EM, BẢO TRỢ XÃ HỘI",
+      slug: "Phong_Dan_So"
+    },
+    "Khoa Dược": {
+      line1: "TRẠM Y TẾ XÃ HƯNG LONG",
+      line2: "KHOA DƯỢC, THIẾT BỊ Y TẾ, CẬN LÂM SÀNG",
+      slug: "Khoa_Duoc"
+    },
+    "Khoa Khám bệnh": {
+      line1: "TRẠM Y TẾ XÃ HƯNG LONG",
+      line2: "KHOA KHÁM BỆNH, CHỮA BỆNH",
+      slug: "Khoa_Kham_Benh"
+    },
+    "Khoa Phòng bệnh": {
+      line1: "TRẠM Y TẾ XÃ HƯNG LONG",
+      line2: "KHOA PHÒNG BỆNH, AN TOÀN THỰC PHẨM",
+      slug: "Khoa_Phong_Benh"
+    },
+    "Điểm Y tế 2": {
+      line1: "TRẠM Y TẾ XÃ HƯNG LONG",
+      line2: "ĐIỂM Y TẾ 2",
+      slug: "Diem_Y_Te_2"
+    }
+  };
+
+  function getExportScopeOptionsForCurrentUser() {
+    const acc = getCurrentAccount();
+    if (!acc) return [];
+    if (acc.isAdmin || !Array.isArray(acc.allowedDepts)) {
+      return [
+        { value: "ALL", label: "Toàn đơn vị (Trạm Y tế xã Hưng Long)", depts: null, isUnitScoped: false },
+        { value: "Phòng Dân số", label: "Phòng Dân số (Trạm Y tế xã Hưng Long)", depts: ["Phòng Dân số"], isUnitScoped: true },
+        { value: "Khoa Dược", label: "Khoa Dược (Trạm Y tế xã Hưng Long)", depts: ["Khoa Dược"], isUnitScoped: true },
+        { value: "Khoa Khám bệnh", label: "Khoa Khám bệnh (Trạm Y tế xã Hưng Long)", depts: ["Khoa Khám bệnh"], isUnitScoped: true },
+        { value: "Khoa Phòng bệnh", label: "Khoa Phòng bệnh (Trạm Y tế xã Hưng Long)", depts: ["Khoa Phòng bệnh"], isUnitScoped: true },
+        { value: "Điểm Y tế 2", label: "Điểm Y tế 2 (Trạm Y tế xã Hưng Long)", depts: ["Điểm Y tế 2"], isUnitScoped: true }
+      ];
+    }
+    const primaryDept = acc.allowedDepts[0] || acc.shortLabel || acc.label;
+    return [
+      {
+        value: primaryDept,
+        label: `${primaryDept} (Trạm Y tế xã Hưng Long)`,
+        depts: acc.allowedDepts,
+        isUnitScoped: true
+      }
+    ];
+  }
+
+  function resolveExcelUnitHeader(scopeValue, isUnitScoped) {
+    if (isUnitScoped && scopeValue && UNIT_EXCEL_HEADER_MAP[scopeValue]) {
+      return UNIT_EXCEL_HEADER_MAP[scopeValue];
+    }
+    if (isUnitScoped && scopeValue) {
+      return {
+        line1: "TRẠM Y TẾ XÃ HƯNG LONG",
+        line2: String(scopeValue).toUpperCase(),
+        slug: String(scopeValue).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "Don_Vi"
+      };
+    }
+    return {
+      line1: "UBND XÃ HƯNG LONG",
+      line2: "TRẠM Y TẾ",
+      slug: "TYT_Hung_Long"
+    };
+  }
+
+  function doesStaffMatchExportScope(st, allowedDepts, isUnitScoped) {
+    if (!isUnitScoped || !Array.isArray(allowedDepts) || !allowedDepts.length) return true;
+    return allowedDepts.includes(st.dept) ||
+      (allowedDepts.includes("Điểm Y tế 2") && st.workLocation === "Điểm Y tế 2");
+  }
   function openExportOptionsModal() {
-    if (!state.isAdmin) return;
+    const acc = getCurrentAccount();
+    if (!acc) {
+      showModal("Yêu cầu đăng nhập", "<p>Vui lòng đăng nhập tài khoản trước khi xuất file Excel.</p>");
+      return;
+    }
+    const scopeOptions = getExportScopeOptionsForCurrentUser();
     const defaultAnchor = getTodayISO().startsWith(state.selectedMonth)
       ? getTodayISO()
       : `${state.selectedMonth}-01`;
     const initWeek = getMondayToSundayDates(defaultAnchor);
 
+    const scopeSelectHtml = scopeOptions.length > 1
+      ? `<div class="form-group">
+           <label class="form-label">Phạm vi đơn vị xuất *</label>
+           <select class="form-control" id="exportScopeSelect">
+             ${scopeOptions.map(opt => `<option value="${escapeHtml(opt.value)}">${escapeHtml(opt.label)}</option>`).join("")}
+           </select>
+         </div>`
+      : `<div class="form-group">
+           <label class="form-label">Phạm vi đơn vị xuất</label>
+           <input type="text" class="form-control" value="${escapeHtml(scopeOptions[0]?.label || acc.label)}" disabled />
+         </div>`;
+
     showModal("Tuỳ Chọn Xuất File Excel (.xlsx)", `
-      <p style="font-size:12.5px;color:#475569;margin-top:0;">Vui lòng chọn phạm vi thời gian cụ thể muốn xuất file lịch công tác:</p>
+      <p style="font-size:12.5px;color:#475569;margin-top:0;">Vui lòng chọn đơn vị và phạm vi thời gian cụ thể muốn xuất file lịch công tác:</p>
+      ${scopeSelectHtml}
       <div class="form-group">
         <label class="form-label">Chế độ xuất dữ liệu *</label>
         <select class="form-control" id="exportModeSelect">
@@ -4884,6 +4978,7 @@
       </div>
     `);
 
+    const scopeSel = document.getElementById("exportScopeSelect");
     const modeSel = document.getElementById("exportModeSelect");
     const monthBox = document.getElementById("exportMonthBox");
     const weekBox = document.getElementById("exportWeekBox");
@@ -4906,6 +5001,9 @@
 
     document.getElementById("btnCancelExportModal").onclick = closeModal;
     document.getElementById("btnConfirmExportExcel").onclick = () => safeRun(() => {
+      const chosenVal = scopeSel ? scopeSel.value : (scopeOptions[0]?.value || "ALL");
+      const chosenOpt = scopeOptions.find(o => o.value === chosenVal) || scopeOptions[0];
+      const unitHeader = resolveExcelUnitHeader(chosenOpt.value, chosenOpt.isUnitScoped);
       const mode = modeSel.value;
       if (mode === "week") {
         const anchor = weekInp.value || defaultAnchor;
@@ -4914,8 +5012,13 @@
         exportFormattedExcel({
           mode: "week",
           dates: wDates,
+          scopeValue: chosenOpt.value,
+          allowedDepts: chosenOpt.depts,
+          isUnitScoped: chosenOpt.isUnitScoped,
+          unitLine1: unitHeader.line1,
+          unitLine2: unitHeader.line2,
           titleText: `LỊCH CÔNG TÁC TUẦN (TỪ ${formatVNDate(wDates[0])} ĐẾN ${formatVNDate(wDates[6])})`,
-          fileName: `Lich_Cong_Tac_TYT_Hung_Long_Tuan_${wDates[0].slice(8,10)}_${wDates[0].slice(5,7)}_den_${wDates[6].slice(8,10)}_${wDates[6].slice(5,7)}_${wDates[6].slice(0,4)}.xlsx`
+          fileName: `Lich_Cong_Tac_${unitHeader.slug}_Tuan_${wDates[0].slice(8,10)}_${wDates[0].slice(5,7)}_den_${wDates[6].slice(8,10)}_${wDates[6].slice(5,7)}_${wDates[6].slice(0,4)}.xlsx`
         });
       } else {
         const ym = document.getElementById("exportMonthInput").value || state.selectedMonth;
@@ -4925,8 +5028,13 @@
         exportFormattedExcel({
           mode: "month",
           dates: mDates,
+          scopeValue: chosenOpt.value,
+          allowedDepts: chosenOpt.depts,
+          isUnitScoped: chosenOpt.isUnitScoped,
+          unitLine1: unitHeader.line1,
+          unitLine2: unitHeader.line2,
           titleText: `LỊCH CÔNG TÁC THÁNG ${mm} NĂM ${yy}`,
-          fileName: `Lich_Cong_Tac_TYT_Hung_Long_Thang_${mm}_${yy}.xlsx`
+          fileName: `Lich_Cong_Tac_${unitHeader.slug}_Thang_${mm}_${yy}.xlsx`
         });
       }
     });
@@ -5060,9 +5168,25 @@ function formatTitleTitlePosExcel(st) {
     const totalCols = 5 + numDays; // A..E (5) + các cột ngày
     const lastColLetter = XLSX.utils.encode_col(totalCols - 1);
 
+    const accForExport = getCurrentAccount();
+    const effectiveUnitScoped = (opts && typeof opts.isUnitScoped === "boolean")
+      ? opts.isUnitScoped
+      : !!(accForExport && !accForExport.isAdmin);
+    const effectiveAllowedDepts = (opts && Array.isArray(opts.allowedDepts))
+      ? opts.allowedDepts
+      : (accForExport && Array.isArray(accForExport.allowedDepts) ? accForExport.allowedDepts : null);
+    const effectiveScopeValue = (opts && opts.scopeValue)
+      ? opts.scopeValue
+      : (effectiveUnitScoped && effectiveAllowedDepts && effectiveAllowedDepts.length ? effectiveAllowedDepts[0] : "ALL");
+    const resolvedHeader = resolveExcelUnitHeader(effectiveScopeValue, effectiveUnitScoped);
+    const line1Text = (opts && opts.unitLine1) ? opts.unitLine1 : resolvedHeader.line1;
+    const line2Text = (opts && opts.unitLine2) ? opts.unitLine2 : resolvedHeader.line2;
+
     const excludedExportNames = new Set(["bác sĩ dung", "bác sĩ thuỷ", "bác sĩ thủy"]);
     const sortedStaff = normalizeStaffList(state.staff).filter(
-      st => st.contract !== "HĐ NQ73" && !excludedExportNames.has(String(st.name || "").trim().toLowerCase())
+      st => st.contract !== "HĐ NQ73"
+        && !excludedExportNames.has(String(st.name || "").trim().toLowerCase())
+        && doesStaffMatchExportScope(st, effectiveAllowedDepts, effectiveUnitScoped)
     );
     const thinBorder = {
       top: { style: "thin", color: { rgb: "94A3B8" } },
@@ -5086,7 +5210,7 @@ function formatTitleTitlePosExcel(st) {
 
     // Dòng 1: Quốc hiệu & Đơn vị chủ quản
     const splitCol = Math.min(5, totalCols - 1);
-    setCell(ws1, 0, 0, "UBND XÃ HƯNG LONG", {
+    setCell(ws1, 0, 0, line1Text, {
       font: { name: "Times New Roman", sz: 11, bold: false, color: { rgb: "0F172A" } },
       alignment: { horizontal: "center", vertical: "center" }
     });
@@ -5098,8 +5222,8 @@ function formatTitleTitlePosExcel(st) {
     });
     if (totalCols - 1 > splitCol) merges1.push({ s: { r: 0, c: splitCol }, e: { r: 0, c: totalCols - 1 } });
 
-    // Dòng 2: TRẠM Y TẾ & Độc lập - Tự do - Hạnh phúc
-    setCell(ws1, 1, 0, "TRẠM Y TẾ", {
+    // Dòng 2: TRẠM Y TẾ / Tên đơn vị & Độc lập - Tự do - Hạnh phúc
+    setCell(ws1, 1, 0, line2Text, {
       font: { name: "Times New Roman", sz: 11, bold: true, color: { rgb: "0F172A" } },
       alignment: { horizontal: "center", vertical: "center" }
     });
@@ -5451,6 +5575,84 @@ function formatTitleTitlePosExcel(st) {
     });
   }
 
+  function queueExcelCellAsPendingRegistration(staffObj, iso, sessionLabel, rawText, submitterUser, submitterName) {
+    const txt = String(rawText || "").trim();
+    if (!txt || txt === "HC" || txt === "Ra trực") return 0;
+    const parts = txt.split("/").map(p => p.trim()).filter(Boolean);
+    let added = 0;
+
+    const expandAbbrType = (abbrStr) => {
+      const u = String(abbrStr || "").trim();
+      const up = u.toUpperCase();
+      if (up === "H") return "Họp";
+      if (up === "TH") return "Tập huấn";
+      if (up === "P") return "Nghỉ phép";
+      if (up === "NB") return "Nghỉ bù";
+      if (up === "TNDV") return "Tiêm ngừa dịch vụ";
+      if (up === "TIÊM NGỪA" || up === "HỖ TRỢ TIÊM NGỪA") return "Tiêm ngừa";
+      if (up === "LỄ") return "Nghỉ Lễ/Tết";
+      if (up === "TẾT") return "Nghỉ Lễ/Tết";
+      return u;
+    };
+
+    parts.forEach(part => {
+      const pUp = part.toUpperCase();
+      if (part === "HC" || part === "Ra trực" || pUp === "RT") return;
+      let type = "Khác";
+      let note = "";
+      let workLocation = getStaffBaseBranch(staffObj);
+
+      if (part.includes("Trực Điểm chính") || pUp === "TRỰC") {
+        type = "Trực điểm chính";
+        workLocation = "Điểm chính";
+        if (part !== "Trực Điểm chính" && pUp !== "TRỰC") note = part;
+      } else if (part.includes("Trực ĐYT 2") || pUp === "TRỰC ĐYT 2") {
+        type = "Trực ĐYT 2";
+        workLocation = "Điểm Y tế 2";
+      } else {
+        const dashIdx = part.indexOf(" - ");
+        if (dashIdx !== -1) {
+          type = expandAbbrType(part.slice(0, dashIdx).trim());
+          note = part.slice(dashIdx + 3).trim();
+        } else {
+          type = expandAbbrType(part);
+        }
+        const lowTp = String(type || "").toLowerCase();
+        if (lowTp.includes("nghỉ") || lowTp.includes("vắng")) {
+          workLocation = "Không có mặt tại đơn vị";
+        } else if (lowTp === "tiêm ngừa" && getFixedVaccinationBranch(iso)) {
+          workLocation = getFixedVaccinationBranch(iso);
+        }
+      }
+
+      const duplicate = state.registrations.some(r =>
+        r.status === "pending"
+        && r.staffId === staffObj.id
+        && r.date === iso
+        && r.session === sessionLabel
+        && r.type === type
+        && (r.note || "") === note
+      );
+      if (!duplicate) {
+        state.registrations.push({
+          id: "reg_xl_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+          staffId: staffObj.id,
+          date: iso,
+          session: sessionLabel,
+          type,
+          workLocation,
+          note: note ? `${note} (Nhập từ Excel)` : "Nhập từ Excel",
+          status: "pending",
+          createdAt: Date.now() + added,
+          submittedByUser: submitterUser,
+          submittedByName: submitterName
+        });
+        added++;
+      }
+    });
+    return added;
+  }
+
   function importFromExcelFile(file) {
     if (typeof XLSX === "undefined") {
       showModal("Lỗi thư viện Excel", "<p>Chưa tải được thư viện đọc file Excel. Vui lòng kiểm tra kết nối mạng.</p>");
@@ -5462,8 +5664,8 @@ function formatTitleTitlePosExcel(st) {
       const data = new Uint8Array(ev.target.result);
       const wb = XLSX.read(data, { type: "array", cellDates: true });
 
-      // 1. Cập nhật DS_Nhan_Su chuẩn hoá nếu có sheet DS_Nhan_Su
-      if (wb.SheetNames.includes("DS_Nhan_Su")) {
+      // 1. Cập nhật DS_Nhan_Su chuẩn hoá nếu có sheet DS_Nhan_Su (chỉ Admin áp dụng trực tiếp)
+      if (state.isAdmin && wb.SheetNames.includes("DS_Nhan_Su")) {
         const rowsDS = XLSX.utils.sheet_to_json(wb.Sheets["DS_Nhan_Su"], { defval: "" });
         if (rowsDS.length > 0 && rowsDS[0]["Họ và tên"]) {
           const importedNames = new Set();
@@ -5568,7 +5770,9 @@ function formatTitleTitlePosExcel(st) {
         }
         if (iso) {
           colDates[c] = iso;
-          state.schedule[iso] = { main1: "", main2: "", dyt2: "", tasks: [] };
+          if (state.isAdmin) {
+            state.schedule[iso] = { main1: "", main2: "", dyt2: "", tasks: [] };
+          }
           if (!weekEndYear) {
             yearStr = iso.slice(0, 4);
             monthStr = iso.slice(5, 7);
@@ -5576,6 +5780,7 @@ function formatTitleTitlePosExcel(st) {
         }
       }
 
+      let queuedPendingCount = 0;
       for (let r = pairStartRow; r < matrix.length - 1; r += 2) {
         const rowM = matrix[r] || [];
         const rowA = matrix[r + 1] || [];
@@ -5598,6 +5803,7 @@ function formatTitleTitlePosExcel(st) {
         if (resMat.existing && resMat.existing.contract === "HĐ NQ73") continue;
         let st = resMat.existing;
         if (!st) {
+          if (!state.isAdmin) continue;
           st = {
             id: "s_m_" + Date.now() + "_" + r,
             name: resMat.name,
@@ -5610,6 +5816,9 @@ function formatTitleTitlePosExcel(st) {
           state.staff.push(st);
         }
 
+        const allowUnitRow = state.isAdmin || canCurrentUserRegisterForStaff(st);
+        if (!allowUnitRow) continue;
+
         Object.keys(colDates).forEach(cStr => {
           const c = Number(cStr);
           const iso = colDates[c];
@@ -5618,17 +5827,34 @@ function formatTitleTitlePosExcel(st) {
           const isVerticalMerged = merges.some(mg => mg.s.r === r && mg.e.r === r + 1 && mg.s.c === c && mg.e.c === c);
           if (isVerticalMerged) valA = valM;
 
-          applyCellTokensToSchedule(st.id, iso, "Buổi Sáng", valM);
-          applyCellTokensToSchedule(st.id, iso, "Buổi Chiều", valA);
+          if (state.isAdmin) {
+            applyCellTokensToSchedule(st.id, iso, "Buổi Sáng", valM);
+            applyCellTokensToSchedule(st.id, iso, "Buổi Chiều", valA);
+          } else {
+            const accCur = getCurrentAccount();
+            const subUser = accCur ? accCur.username : "";
+            const subName = (document.getElementById("regSubmitterNameInput")?.value || "").trim() || (accCur ? accCur.label : "");
+            queuedPendingCount += queueExcelCellAsPendingRegistration(st, iso, "Buổi Sáng", valM, subUser, subName);
+            queuedPendingCount += queueExcelCellAsPendingRegistration(st, iso, "Buổi Chiều", valA, subUser, subName);
+          }
         });
       }
 
-      state.staff = normalizeStaffList(state.staff);
-      state.selectedMonth = `${yearStr}-${monthStr}`;
-      document.getElementById("monthPicker").value = state.selectedMonth;
-      saveState();
-      renderAll();
-      showModal("Nhập File Excel Thành Công", `<p>Đã nạp lịch công tác tháng <b>${monthStr}/${yearStr}</b> từ bảng lịch Excel chuẩn hoá.</p>`);
+      if (state.isAdmin) {
+        state.staff = normalizeStaffList(state.staff);
+        state.selectedMonth = `${yearStr}-${monthStr}`;
+        document.getElementById("monthPicker").value = state.selectedMonth;
+        saveState();
+        renderAll();
+        showModal("Nhập File Excel Thành Công", `<p>Đã nạp lịch công tác tháng <b>${monthStr}/${yearStr}</b> từ bảng lịch Excel chuẩn hoá.</p>`);
+      } else {
+        saveState();
+        renderAll();
+        showModal(
+          "Đã Gửi Dữ Liệu Excel Chờ Duyệt",
+          `<p>Đã ghi nhận <b>${queuedPendingCount}</b> mục đăng ký lịch từ file Excel cho phạm vi đơn vị của bạn vào danh sách <b>Chờ duyệt</b>. Admin sẽ kiểm tra và phê duyệt trước khi cập nhật lên lịch chính thức.</p>`
+        );
+      }
     });
     reader.readAsArrayBuffer(file);
   }
@@ -6023,8 +6249,8 @@ function formatTitleTitlePosExcel(st) {
 
     document.getElementById("btnExportExcel").onclick = () => safeRun(openExportOptionsModal);
     document.getElementById("btnImportExcelTrigger").onclick = () => {
-      if (!state.isAdmin) {
-        showModal("Yêu cầu quyền Admin", "<p>Vui lòng bấm <b>Đăng nhập Admin</b> ở góc trên bên phải trước khi nhập dữ liệu từ file Excel.</p>");
+      if (!getCurrentAccount()) {
+        showModal("Yêu cầu đăng nhập", "<p>Vui lòng bấm <b>Đăng nhập hệ thống</b> ở góc trên bên phải trước khi nhập dữ liệu từ file Excel.</p>");
         return;
       }
       document.getElementById("inputExcelFile").click();
