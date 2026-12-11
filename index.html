@@ -323,7 +323,7 @@
     white-space: nowrap;
   }
   .chip-teal { background: var(--teal-100); color: var(--teal-900); }
-  .chip-sky { background: var(--sky-100); color: #075985; }
+  .chip-sky { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
   .chip-amber { background: var(--amber-100); color: #92400e; }
   .chip-rose { background: var(--rose-100); color: #9f1239; }
   .chip-slate { background: var(--slate-100); color: var(--slate-700); }
@@ -4742,11 +4742,11 @@
     const baseAlign = { horizontal: "center", vertical: "center", wrapText: true };
     const tokens = rawStr.split("/").map(s => s.trim().toUpperCase()).filter(Boolean);
 
-    // 1. TRỰC ĐYT 2: nền hồng nhạt, chữ đỏ nâu đậm
+    // 1. TRỰC ĐYT 2: nền tím oải hương sáng, chữ tím đậm (nổi bật, đồng bộ trên mọi thiết bị)
     if (tokens.includes("TRỰC ĐYT 2") || upperStr.includes("TRỰC ĐYT 2")) {
       return {
-        font: { name: "Times New Roman", sz: 12, bold: true, italic: false, color: { rgb: "78281F" } },
-        fill: { patternType: "solid", fgColor: { rgb: "F5B7B1" } },
+        font: { name: "Times New Roman", sz: 12, bold: true, italic: false, color: { rgb: "5B21B6" } },
+        fill: { patternType: "solid", fgColor: { rgb: "EDE9FE" } },
         alignment: baseAlign,
         border: borderObj
       };
@@ -4801,7 +4801,7 @@
       return Promise.all([sheetFile.async("string"), stylesFile.async("string")]).then(([sheetXml, stylesXml]) => {
         let dxfId = 0;
         // Thứ tự chuẩn OpenXML Schema (CT_Border): left -> right -> top -> bottom -> diagonal
-        const dxfEntry = `<dxf><font><b/><color rgb="FF4A1512"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFFCE4E2"/><bgColor indexed="64"/></patternFill></fill><border><left style="thin"><color rgb="FF4A1512"/></left><right style="thin"><color rgb="FF4A1512"/></right><top style="medium"><color rgb="FF4A1512"/></top><bottom style="medium"><color rgb="FF4A1512"/></bottom></border></dxf>`;
+        const dxfEntry = `<dxf><font><b/><color rgb="FF5B21B6"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/></patternFill></fill><border><left style="thin"><color rgb="FF7C3AED"/></left><right style="thin"><color rgb="FF7C3AED"/></right><top style="thin"><color rgb="FF7C3AED"/></top><bottom style="thin"><color rgb="FF7C3AED"/></bottom></border></dxf>`;
         if (/<dxfs\b[^>]*\/>/.test(stylesXml)) {
           dxfId = 0;
           stylesXml = stylesXml.replace(/<dxfs\b[^>]*\/>/, `<dxfs count="1">${dxfEntry}</dxfs>`);
@@ -5368,7 +5368,7 @@ function formatTitleTitlePosExcel(st) {
 
     const midCol = Math.min(4, totalCols - 1);
     const rightCol = Math.min(8, totalCols - 1);
-    setCell(ws1, sigRow, midCol, "TRƯỞNG PHÒNG HC, TC, NS", sigStyle);
+    setCell(ws1, sigRow, midCol, "PHỤ TRÁCH BỘ PHẬN", sigStyle);
     if (rightCol - 1 > midCol) merges1.push({ s: { r: sigRow, c: midCol }, e: { r: sigRow, c: rightCol - 1 } });
 
     setCell(ws1, sigRow, rightCol, "Q. GIÁM ĐỐC", sigStyle);
