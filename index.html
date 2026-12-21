@@ -1468,8 +1468,8 @@
     const activeRegType = String(regTypeOverride || (document.getElementById("regTypeSelect")?.value || "")).trim().toLowerCase();
     const submitterNameVal = String(document.getElementById("regSubmitterNameInput")?.value || "").trim().toLowerCase();
     const isDdLien = submitterNameVal.includes("điều dưỡng liên") || submitterNameVal.includes("đd liên") || submitterNameVal.includes("dd liên") || submitterNameVal === "liên" || submitterNameVal.includes("liễn");
-    // Khoa Phòng bệnh: nếu người thực hiện đăng ký là ĐD Liên (hoặc đăng ký "Tiêm ngừa") thì được chọn nhân sự toàn đơn vị
-    if (acc.username === "khoaphongbenh" && (isDdLien || activeRegType === "tiêm ngừa")) {
+    // Khoa Phòng bệnh: ĐD Liên chỉ được đăng ký cho toàn đơn vị nếu nội dung là "Tiêm ngừa"; nếu không phải "Tiêm ngừa" thì chỉ đăng ký cho nội bộ khoa
+    if (acc.username === "khoaphongbenh" && isDdLien && activeRegType === "tiêm ngừa") {
       return true;
     }
     return acc.allowedDepts.includes(staffObj.dept) ||
@@ -3367,7 +3367,7 @@
         ? `<span class="chip chip-teal">Điểm chính (Cố định)</span>`
         : isFixedDyt2
           ? `<span class="chip chip-sky">Điểm Y tế 2 (Cố định)</span>`
-          : `<span class="chip chip-emerald">Linh động 2 trụ sở</span>`;
+          : `<span class="chip chip-emerald" style="text-align:center;">Linh động<br>2 trụ sở</span>`;
       const posBadge = s.position !== "Nhân viên"
         ? `<span class="chip chip-amber">${escapeHtml(s.position)}</span>`
         : escapeHtml(s.position);
