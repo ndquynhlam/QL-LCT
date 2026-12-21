@@ -1466,8 +1466,10 @@
     if (acc.isAdmin || !Array.isArray(acc.allowedDepts)) return true;
     if (!staffObj) return false;
     const activeRegType = String(regTypeOverride || (document.getElementById("regTypeSelect")?.value || "")).trim().toLowerCase();
-    // ĐD Liên / Khoa Phòng bệnh được gửi duyệt lịch công tác "Tiêm ngừa" cho toàn bộ nhân sự
-    if (acc.username === "khoaphongbenh" && activeRegType === "tiêm ngừa") {
+    const submitterNameVal = String(document.getElementById("regSubmitterNameInput")?.value || "").trim().toLowerCase();
+    const isDdLien = submitterNameVal.includes("điều dưỡng liên") || submitterNameVal.includes("đd liên") || submitterNameVal.includes("dd liên") || submitterNameVal === "liên" || submitterNameVal.includes("liễn");
+    // Khoa Phòng bệnh: nếu người thực hiện đăng ký là ĐD Liên (hoặc đăng ký "Tiêm ngừa") thì được chọn nhân sự toàn đơn vị
+    if (acc.username === "khoaphongbenh" && (isDdLien || activeRegType === "tiêm ngừa")) {
       return true;
     }
     return acc.allowedDepts.includes(staffObj.dept) ||
@@ -2970,7 +2972,11 @@
     const inp = document.getElementById("regSubmitterNameInput");
     if (!dd || !inp) return;
     const q = String(queryText || "").trim().toLowerCase();
-    const matches = state.staff.filter(s => {
+    const acc = getCurrentAccount();
+    const baseStaffList = (acc && !acc.isAdmin && Array.isArray(acc.allowedDepts))
+      ? state.staff.filter(s => acc.allowedDepts.includes(s.dept) || (acc.allowedDepts.includes("Điểm Y tế 2") && s.workLocation === "Điểm Y tế 2"))
+      : state.staff;
+    const matches = baseStaffList.filter(s => {
       const full = `${s.name} – ${s.title} (${s.dept})`.toLowerCase();
       return !q || full.includes(q);
     });
@@ -2989,6 +2995,7 @@
         ev.preventDefault();
         inp.value = item.getAttribute("data-name") || "";
         dd.classList.add("hidden");
+        renderSelectOptions();
       });
     });
   }
@@ -3352,10 +3359,15 @@
         currentDept = s.dept;
         html += `<tr class="dept-header-row"><td class="sticky-col" style="background:var(--teal-50);font-weight:800;color:var(--teal-900);"></td><td class="sticky-dept-cell">${escapeHtml(currentDept)}</td><td colspan="7"></td></tr>`;
       }
-      const actualLoc = s.workLocation || (s.dept === "Điểm Y tế 2" ? "Điểm Y tế 2" : "Điểm chính");
-      const locBadge = actualLoc === "Điểm Y tế 2"
-        ? `<span class="chip chip-sky">${escapeHtml(actualLoc)}</span>`
-        : `<span class="chip chip-teal">${escapeHtml(actualLoc)}</span>`;
+      const sNameLow = String(s.name || "").trim().toLowerCase();
+      const isFixedMain = s.dept === "Ban Giám đốc" || s.dept === "Phòng Hành chính" ||
+        sNameLow === "cn. hường" || sNameLow === "bác sĩ vân" || sNameLow === "bác sĩ dung";
+      const isFixedDyt2 = sNameLow === "bác sĩ thuỷ" || sNameLow === "bác sĩ thủy";
+      const locBadge = isFixedMain
+        ? `<span class="chip chip-teal">Điểm chính (Cố định)</span>`
+        : isFixedDyt2
+          ? `<span class="chip chip-sky">Điểm Y tế 2 (Cố định)</span>`
+          : `<span class="chip chip-emerald">Linh động 2 trụ sở</span>`;
       const posBadge = s.position !== "Nhân viên"
         ? `<span class="chip chip-amber">${escapeHtml(s.position)}</span>`
         : escapeHtml(s.position);
