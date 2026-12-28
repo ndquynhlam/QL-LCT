@@ -323,11 +323,37 @@
     white-space: nowrap;
   }
   .chip-teal { background: var(--teal-100); color: var(--teal-900); }
+  .chip-hc-dyt2 { background: #cffafe; color: #0e7490; border: 1px solid #22d3ee; font-weight: 700; }
   .chip-sky { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
   .chip-amber { background: var(--amber-100); color: #92400e; }
   .chip-rose { background: var(--rose-100); color: #9f1239; }
   .chip-slate { background: var(--slate-100); color: var(--slate-700); }
   .chip-emerald { background: var(--emerald-100); color: #065f46; }
+  .tab1-legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    background: var(--slate-50);
+    border: 1px solid var(--slate-200);
+    border-radius: 10px;
+    font-size: 12px;
+    color: var(--slate-700);
+  }
+  .tab1-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 600;
+  }
+  .cell-sub-hint {
+    font-size: 11px;
+    color: var(--slate-500);
+    margin-top: 3px;
+    line-height: 1.3;
+  }
 
   .bottom-nav {
     position: fixed;
@@ -868,7 +894,13 @@
   <section id="sheet-1" class="sheet-section">
     <div class="card">
       <div class="card-title">
-        <span>Bảng Lịch Trực 24/24 & Lịch Công Tác</span>
+        <span>Bảng Lịch Trực 24/24 &amp; Lịch Công Tác</span>
+      </div>
+      <div class="tab1-legend-bar no-print" aria-label="Chú giải trực 24/24 và hành chính">
+        <span class="tab1-legend-item"><span class="chip chip-teal" style="margin:0;">24/24 Điểm chính</span> Trực 24/24 tại trụ sở chính</span>
+        <span class="tab1-legend-item"><span class="chip chip-sky" style="margin:0;">24/24 ĐYT 2</span> Trực 24/24 tại Điểm Y tế 2</span>
+        <span class="tab1-legend-item"><span class="chip chip-slate" style="margin:0;">RT</span> Ra trực (nghỉ sau ca 24/24)</span>
+        <span class="tab1-legend-item"><span class="chip chip-emerald" style="margin:0;">HC Điểm 2</span> Làm hành chính tại Điểm Y tế 2</span>
       </div>
       
 
@@ -989,6 +1021,7 @@
         <select class="form-control" id="regTypeSelect">
           <option value="Trực điểm chính">Trực điểm chính</option>
           <option value="Trực ĐYT 2">Trực ĐYT 2</option>
+                <option value="HC ĐYT 2">HC ĐYT 2</option>
           <option value="Tập huấn">Tập huấn</option>
           <option value="Học">Học</option>
           <option value="Họp">Họp</option>
@@ -1486,12 +1519,22 @@
     { id: "l04", role: "Trưởng phòng Dân số, trẻ em, bảo trợ xã hội", name: "CNHS. Cao Thị Hồng Anh" },
     { id: "l05", role: "Trưởng khoa Dược, thiết bị y tế, cận lâm sàng", name: "Ds. Lê Thị Mộng Dung" },
     { id: "l06", role: "Trưởng khoa Khám bệnh, chữa bệnh", name: "Bs. CKI. Nguyễn Ngọc Nuôi" },
-    { id: "l07", role: "Trưởng khoa Phòng bệnh, an toàn thực phẩm", name: "ĐD. Trần Thanh Loan" },
-    { id: "l08", role: "Phụ trách quản lý Điểm Y tế 2", name: "Bs. Nguyễn Thái An" }
-  ];
+    { id: "l07", role: "Trưởng khoa Phòng bệnh, an toàn thực phẩm", name: "ĐD. Trần Thanh Loan" }];
 
-  const DEFAULT_STAFF = [
-{ id: "s01", name: "Điều dưỡng Bình", position: "Quyền Giám đốc", title: "Điều dưỡng", dept: "Ban Giám đốc", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: false },
+  
+function sanitizeLeadersList(list) {
+  if (!Array.isArray(list)) return JSON.parse(JSON.stringify(DEFAULT_LEADERS));
+  const filtered = list.filter(item => {
+    if (!item) return false;
+    const roleLow = String(item.role || "").toLowerCase();
+    const nameLow = String(item.name || "").toLowerCase();
+    const isRemovedAn = item.id === "l08" || (roleLow.includes("điểm y tế 2") && nameLow.includes("thái an"));
+    return !isRemovedAn;
+  });
+  return filtered.length ? filtered : JSON.parse(JSON.stringify(DEFAULT_LEADERS));
+}
+const DEFAULT_STAFF = [
+{ id: "s01", name: "Điều dưỡng Bình", position: "Quyền Giám đốc", title: "Điều dưỡng", dept: "Ban Giám đốc", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: true },
 { id: "s02", name: "CN. Linh", position: "Phó Giám đốc", title: "Chuyên môn khác", dept: "Ban Giám đốc", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: true },
 { id: "s03", name: "CN. Trân", position: "Trưởng phòng", title: "Chuyên môn khác", dept: "Phòng Hành chính", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: true },
 { id: "s04", name: "CN. Lang", position: "Nhân viên", title: "Chuyên môn khác", dept: "Phòng Hành chính", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: true },
@@ -1499,7 +1542,7 @@
 { id: "s06", name: "Hộ sinh Anh", position: "Trưởng phòng", title: "Hộ sinh", dept: "Phòng Dân số", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: false },
 { id: "s08", name: "Hộ sinh Hằng", position: "Nhân viên", title: "Hộ sinh", dept: "Phòng Dân số", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: false },
 { id: "s09", name: "Hộ sinh Ngọc", position: "Nhân viên", title: "Hộ sinh", dept: "Phòng Dân số", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: true },
-{ id: "s07", name: "Điều dưỡng Nhung", position: "Nhân viên", title: "Điều dưỡng", dept: "Phòng Dân số", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: true },
+{ id: "s07", name: "Điều dưỡng Nhung", position: "Nhân viên", title: "Điều dưỡng", dept: "Phòng Dân số", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: false },
 { id: "s10", name: "Dược sĩ Dung", position: "Trưởng khoa", title: "Dược sĩ", dept: "Khoa Dược", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: true },
 { id: "s13", name: "Dược sĩ Ý", position: "Nhân viên", title: "Dược sĩ", dept: "Khoa Dược", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: true },
 { id: "s12", name: "Dược sĩ Thảo", position: "Nhân viên", title: "Dược sĩ", dept: "Khoa Dược", workLocation: "Điểm chính", contract: "Viên chức", isAdminOnly: true },
@@ -1749,7 +1792,14 @@
         const copy = Object.assign({}, s);
         if (copy.name === "Điều dưỡng Mẫn") copy.name = "Điều dưỡng Mẩn";
         if (copy.name === "Bác sĩ Thủy") copy.name = "Bác sĩ Thuỷ";
-        if (copy.name === "Hộ sinh Ngọc" || copy.name === "Điều dưỡng Nhung" || copy.name === "CN. Hường") copy.isAdminOnly = true;
+        if (
+          copy.dept === "Ban Giám đốc" ||
+          copy.dept === "Phòng Hành chính" ||
+          copy.dept === "Khoa Dược" ||
+          copy.name === "Hộ sinh Ngọc" ||
+          copy.name === "CN. Hường"
+        ) copy.isAdminOnly = true;
+        if (copy.name === "Điều dưỡng Nhung") copy.isAdminOnly = false;
         if (copy.name === "Dược sĩ Thảo" || copy.name === "Dược sĩ Ý") copy.contract = "Viên chức";
         if (copy.name === "Bác sĩ Dung") {
           copy.dept = "Khoa Khám bệnh";
@@ -3207,9 +3257,15 @@
         }
         return `<span class="chip ${baseClass}">${escapeHtml(stObj.name)}</span>`;
       };
-      const mainHtml = [s1, s2].filter(Boolean).map(s => renderChipWithWarn(s, "chip-teal")).join("") || `<span style="color:#94a3b8;">—</span>`;
-      const dyt2Html = s3 ? renderChipWithWarn(s3, "chip-sky") : `<span style="color:#94a3b8;">—</span>`;
-      const offHtml = offStaff.length ? offStaff.map(s => renderChipWithWarn(s, "chip-slate")).join("") : `<span style="color:#94a3b8;">—</span>`;
+      const mainHtml = [s1, s2].filter(Boolean).length
+        ? [s1, s2].filter(Boolean).map(s => renderChipWithWarn(s, "chip-teal")).join("") + `<div class="cell-sub-hint">Ca 24/24 • Điểm chính</div>`
+        : `<span style="color:#94a3b8;">—</span>`;
+      const dyt2Html = s3
+        ? renderChipWithWarn(s3, "chip-sky") + `<div class="cell-sub-hint">Ca 24/24 • ĐYT 2</div>`
+        : `<span style="color:#94a3b8;">—</span>`;
+      const offHtml = offStaff.length
+        ? offStaff.map(s => renderChipWithWarn(s, "chip-slate")).join("") + `<div class="cell-sub-hint">Nghỉ sau ca 24/24</div>`
+        : `<span style="color:#94a3b8;">—</span>`;
 
       const holInfo = getHolidayInfo(iso);
       let tasksHtml = "";
@@ -3217,7 +3273,13 @@
         tasksHtml += `<div style="margin-bottom:3px;"><span class="chip chip-rose" style="font-weight:700;">🏮 ${escapeHtml(holInfo.label)}</span> <span style="font-size:11.5px;color:#9f1239;font-weight:600;">(Toàn đơn vị nghỉ Lễ/Tết, trừ ca trực)</span></div>`;
       }
       if (tasks.length > 0) {
-        tasksHtml += tasks.map(t => {
+        const dyt2AdminTasks = tasks.filter(t => t && t.workLocation === "Điểm Y tế 2" && String(t.type || "").toLowerCase().includes("hành chính"));
+        const otherTasks = tasks.filter(t => !dyt2AdminTasks.includes(t));
+        if (dyt2AdminTasks.length > 0) {
+          const namesStr = dyt2AdminTasks.map(t => escapeHtml(getStaffById(t.staffId)?.name || "Nhân sự")).join(", ");
+          tasksHtml += `<div style="margin-bottom:3px;"><span class="chip chip-emerald" style="font-weight:700;">HC Điểm 2</span> <b>${namesStr}</b></div>`;
+        }
+        tasksHtml += otherTasks.map(t => {
           const st = getStaffById(t.staffId);
           const nm = st ? st.name : "Nhân sự";
           const isHoTroTuaTruc = String(t.type || "").trim().toLowerCase().includes("hỗ trợ tua trực");
@@ -3837,6 +3899,7 @@
   const OTHER_SCHEDULE_TYPES = [
     "Trực điểm chính",
     "Trực ĐYT 2",
+  "HC ĐYT 2",
     "Tập huấn",
     "Học",
     "Họp",
@@ -4546,13 +4609,36 @@
       });
     };
 
+    const getInternalFairnessPenalty = (st, pool, isWeekend) => {
+      if (!st) return 0;
+      const nm = String(st.name || "").trim().toLowerCase();
+      if (nm === "điều dưỡng nhung" && isNurseOrMidwifeTitle(st.title)) {
+        const peers = pool.filter(p => isNurseOrMidwifeTitle(p.title) && String(p.name || "").trim().toLowerCase() !== "điều dưỡng nhung");
+        if (peers.length > 0) {
+          const avgPeer = peers.reduce((acc, p) => acc + (dutyCount[p.id] || 0), 0) / peers.length;
+          const nhungCnt = dutyCount[st.id] || 0;
+          if (nhungCnt >= Math.max(1, Math.floor(avgPeer))) return 2.2;
+          return 0.6;
+        }
+      }
+      return 0;
+    };
+
     const pickFairCandidate = (pool, curEntry, dIdx, isWeekend, slotKind, excludeIds) => {
       const exSet = new Set(excludeIds.filter(Boolean));
       const prevIso = addDaysISO(dates[dIdx], -1);
       const prevEntry = state.schedule[prevIso] || {};
       const prevDutySet = new Set([prevEntry.main1, prevEntry.main2, prevEntry.dyt2].filter(Boolean));
 
-      const available = pool.filter(s => {
+      let candidatePool = pool;
+      if (isWeekend && slotKind === "main1") {
+        const doctorsOnly = pool.filter(s => s.title === "Bác sĩ" && !exSet.has(s.id) && !prevDutySet.has(s.id) && !isStaffBusyOrLeave(curEntry, s.id));
+        if (doctorsOnly.length > 0) {
+          candidatePool = doctorsOnly;
+        }
+      }
+
+      const available = candidatePool.filter(s => {
         if (exSet.has(s.id)) return false;
         if (prevDutySet.has(s.id)) return false;
         if (isStaffBusyOrLeave(curEntry, s.id)) return false;
@@ -4562,9 +4648,11 @@
       if (!source.length) return null;
 
       source.sort((a, b) => {
-        // 1. Ưu tiên tổng số tua ít nhất trong tháng
-        const diffTotal = (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0);
-        if (diffTotal !== 0) return diffTotal;
+        // 1. Ưu tiên tổng số tua ít nhất trong tháng (kèm hệ số luân phiên nội bộ ẩn)
+        const scoreA = (dutyCount[a.id] || 0) + getInternalFairnessPenalty(a, pool, isWeekend);
+        const scoreB = (dutyCount[b.id] || 0) + getInternalFairnessPenalty(b, pool, isWeekend);
+        const diffTotal = scoreA - scoreB;
+        if (Math.abs(diffTotal) > 0.05) return diffTotal;
         // 2. Nếu là cuối tuần, ưu tiên người ít trực T7/CN nhất
         if (isWeekend) {
           const diffWknd = (wkndCount[a.id] || 0) - (wkndCount[b.id] || 0);
@@ -4628,81 +4716,120 @@
       state.schedule[iso] = cur;
     });
 
-    // 2. Xếp "HỖ TRỢ TUA TRỰC" tại Điểm chính cho Hộ sinh Ngọc & Điều dưỡng Nhung vào ngày hành chính (T2 - T6), chia công bằng.
-    //    Nếu HS Ngọc hoặc ĐD Nhung được xếp làm ở ĐYT 2 trong ngày -> người còn lại ở Hỗ trợ tua trực tại Điểm chính.
-    const hsNgoc = findStaffByExactName("Hộ sinh Ngọc");
-    const ddNhung = findStaffByExactName("Điều dưỡng Nhung");
-    const supportPool = [hsNgoc, ddNhung].filter(Boolean);
+    // 2. Điểm chính không còn "Hỗ trợ tua trực".
+    //    Điểm Y tế 2 được luân phiên, phân công nhân sự làm việc hành chính các ngày T2–T6 (trừ Lễ/Tết):
+    //    - Bắt buộc 1 Bác sĩ (chỉ xếp Bác sĩ Nuôi hoặc Bác sĩ An, luân phiên công bằng)
+    //    - Bắt buộc 1 Điều dưỡng/Hộ sinh (chọn trong nursePool - đã loại trừ Quyền Giám đốc Bình, luân phiên công bằng)
+    const bsNuoi = findStaffByExactName("Bác sĩ Nuôi");
+    const bsAn = findStaffByExactName("Bác sĩ An");
+    const dyt2AdminDocPool = [bsNuoi, bsAn].filter(Boolean);
 
-    if (supportPool.length > 0) {
-      const supportCounts = {};
-      supportPool.forEach(s => { supportCounts[s.id] = 0; });
+    const dyt2AdminDocCount = {};
+    dyt2AdminDocPool.forEach(s => { dyt2AdminDocCount[s.id] = 0; });
+    const dyt2AdminNurseCount = {};
+    nursePool.forEach(s => { dyt2AdminNurseCount[s.id] = 0; });
 
-      if (onlyEmpty) {
-        dates.forEach(iso => {
-          const e = state.schedule[iso];
-          if (!e || !Array.isArray(e.tasks)) return;
-          e.tasks.forEach(t => {
-            if (supportCounts[t.staffId] !== undefined && String(t.type || "").toLowerCase().includes("hỗ trợ tua trực")) {
-              supportCounts[t.staffId]++;
-            }
-          });
+    if (onlyEmpty) {
+      dates.forEach(iso => {
+        const e = state.schedule[iso];
+        if (!e || !Array.isArray(e.tasks)) return;
+        e.tasks.forEach(t => {
+          if (t && t.workLocation === "Điểm Y tế 2" && String(t.type || "").toLowerCase().includes("hành chính")) {
+            if (dyt2AdminDocCount[t.staffId] !== undefined) dyt2AdminDocCount[t.staffId]++;
+            if (dyt2AdminNurseCount[t.staffId] !== undefined) dyt2AdminNurseCount[t.staffId]++;
+          }
+        });
+      });
+    }
+
+    dates.forEach((iso, dIdx) => {
+      const dowInfo = getDayOfWeekInfo(iso);
+      const isAdminWeekday = dowInfo.dow >= 1 && dowInfo.dow <= 5 && !getHolidayInfo(iso).isHoliday;
+      const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
+      if (!Array.isArray(cur.tasks)) cur.tasks = [];
+
+      // Xoá "Hỗ trợ tua trực" cũ nếu xếp lại toàn bộ tháng
+      if (!onlyEmpty) {
+        cur.tasks = cur.tasks.filter(t => {
+          const tpLow = String(t.type || "").toLowerCase();
+          if (tpLow.includes("hỗ trợ tua trực")) return false;
+          if (t.workLocation === "Điểm Y tế 2" && tpLow.includes("hành chính") && String(t.id || "").startsWith("t_dyt2_hc_")) return false;
+          return true;
         });
       }
 
-      let supportTurnIdx = 0;
-      dates.forEach(iso => {
-        const dowInfo = getDayOfWeekInfo(iso);
-        const isAdminWeekday = dowInfo.dow >= 1 && dowInfo.dow <= 5 && !getHolidayInfo(iso).isHoliday;
-        const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
-        if (!Array.isArray(cur.tasks)) cur.tasks = [];
-
-        if (!onlyEmpty) {
-          cur.tasks = cur.tasks.filter(t => !(supportPool.some(sp => sp.id === t.staffId) && String(t.type || "").toLowerCase().includes("hỗ trợ tua trực")));
-        }
-
-        if (!isAdminWeekday) {
-          state.schedule[iso] = cur;
-          return;
-        }
-
-        const alreadyHasSupport = cur.tasks.some(t =>
-          supportPool.some(sp => sp.id === t.staffId) && String(t.type || "").toLowerCase().includes("hỗ trợ tua trực")
-        );
-        if (onlyEmpty && alreadyHasSupport) {
-          state.schedule[iso] = cur;
-          return;
-        }
-
-        const isAssignedDyt2 = (stId) => {
-          const inTasks = cur.tasks.some(t => t && t.staffId === stId && t.workLocation === "Điểm Y tế 2");
-          const inApproved = (state.registrations || []).some(r => r && r.staffId === stId && r.date === iso && r.status === "approved" && r.workLocation === "Điểm Y tế 2");
-          return inTasks || inApproved;
-        };
-
-        const orderedCandidates = [...supportPool].sort((a, b) => {
-          const diff = (supportCounts[a.id] || 0) - (supportCounts[b.id] || 0);
-          if (diff !== 0) return diff;
-          return a.id === supportPool[supportTurnIdx % supportPool.length].id ? -1 : 1;
-        });
-
-        const pickedSupporter = orderedCandidates.find(sp => !isStaffBusyOrLeave(cur, sp.id) && !isAssignedDyt2(sp.id));
-        if (pickedSupporter) {
-          cur.tasks.push({
-            id: "t_sup_" + iso + "_" + pickedSupporter.id,
-            staffId: pickedSupporter.id,
-            session: "Cả ngày",
-            type: "Hỗ trợ tua trực",
-            workLocation: "Điểm chính",
-            note: ""
-          });
-          supportCounts[pickedSupporter.id] = (supportCounts[pickedSupporter.id] || 0) + 1;
-          supportTurnIdx++;
-        }
-
+      if (!isAdminWeekday) {
         state.schedule[iso] = cur;
-      });
-    }
+        return;
+      }
+
+      const prevIso = addDaysISO(iso, -1);
+      const prevEntry = state.schedule[prevIso] || {};
+      const prevDutySet = new Set([prevEntry.main1, prevEntry.main2, prevEntry.dyt2].filter(Boolean));
+      const todayDutySet = new Set([cur.main1, cur.main2, cur.dyt2].filter(Boolean));
+
+      // 2a. Xếp 1 Bác sĩ (Bác sĩ Nuôi hoặc Bác sĩ An) làm hành chính tại Điểm Y tế 2
+      const alreadyHasDyt2Doc = cur.tasks.some(t =>
+        dyt2AdminDocPool.some(d => d.id === t.staffId) &&
+        t.workLocation === "Điểm Y tế 2" &&
+        String(t.type || "").toLowerCase().includes("hành chính")
+      );
+      if ((!onlyEmpty || !alreadyHasDyt2Doc) && dyt2AdminDocPool.length > 0) {
+        const freeDocs = dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !prevDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const docCandidates = freeDocs.length > 0 ? freeDocs : dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const finalDocPool = docCandidates.length > 0 ? docCandidates : dyt2AdminDocPool;
+        finalDocPool.sort((a, b) => {
+          const diff = (dyt2AdminDocCount[a.id] || 0) - (dyt2AdminDocCount[b.id] || 0);
+          if (diff !== 0) return diff;
+          return a.name.localeCompare(b.name, "vi");
+        });
+        const pickedDoc = finalDocPool[0];
+        if (pickedDoc) {
+          cur.tasks.push({
+            id: "t_dyt2_hc_doc_" + iso + "_" + pickedDoc.id,
+            staffId: pickedDoc.id,
+            session: "Cả ngày",
+            type: "Hành chính",
+            workLocation: "Điểm Y tế 2",
+            note: "Hành chính Điểm Y tế 2"
+          });
+          dyt2AdminDocCount[pickedDoc.id] = (dyt2AdminDocCount[pickedDoc.id] || 0) + 1;
+        }
+      }
+
+      // 2b. Xếp 1 Điều dưỡng/Hộ sinh (trong nursePool - trừ Q.GĐ Bình) làm hành chính tại Điểm Y tế 2
+      const alreadyHasDyt2Nurse = cur.tasks.some(t =>
+        nursePool.some(n => n.id === t.staffId) &&
+        t.workLocation === "Điểm Y tế 2" &&
+        String(t.type || "").toLowerCase().includes("hành chính")
+      );
+      if ((!onlyEmpty || !alreadyHasDyt2Nurse) && nursePool.length > 0) {
+        const freeNurses = nursePool.filter(n => !todayDutySet.has(n.id) && !prevDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
+        const nurseCandidates = freeNurses.length > 0 ? freeNurses : nursePool.filter(n => !todayDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
+        const finalNursePool = nurseCandidates.length > 0 ? nurseCandidates : nursePool;
+        finalNursePool.sort((a, b) => {
+          const diffHc = (dyt2AdminNurseCount[a.id] || 0) - (dyt2AdminNurseCount[b.id] || 0);
+          if (diffHc !== 0) return diffHc;
+          const diffTotal = (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0);
+          if (diffTotal !== 0) return diffTotal;
+          return a.name.localeCompare(b.name, "vi");
+        });
+        const pickedNurse = finalNursePool[0];
+        if (pickedNurse) {
+          cur.tasks.push({
+            id: "t_dyt2_hc_nur_" + iso + "_" + pickedNurse.id,
+            staffId: pickedNurse.id,
+            session: "Cả ngày",
+            type: "Hành chính",
+            workLocation: "Điểm Y tế 2",
+            note: "Hành chính Điểm Y tế 2"
+          });
+          dyt2AdminNurseCount[pickedNurse.id] = (dyt2AdminNurseCount[pickedNurse.id] || 0) + 1;
+        }
+      }
+
+      state.schedule[iso] = cur;
+    });
 
     const conflictDays = [];
     dates.forEach(iso => {
@@ -4749,6 +4876,7 @@
     const t = String(rawType || "").trim();
     const low = t.toLowerCase();
     if (!t) return "";
+  if (low === "hc đyt 2" || low === "hc dyt 2" || low === "hc điểm 2") return "HC ĐYT 2";
     if (low === "rt" || low === "ra trực") return "RT";
     if (low === "h" || low === "họp") return "H";
     if (low === "th" || low === "tập huấn") return "TH";
@@ -4858,7 +4986,15 @@
     const tokens = rawStr.split("/").map(s => s.trim().toUpperCase()).filter(Boolean);
 
     // 1. TRỰC ĐYT 2: nền tím oải hương sáng, chữ tím đậm (nổi bật, đồng bộ trên mọi thiết bị)
-    if (tokens.includes("TRỰC ĐYT 2") || upperStr.includes("TRỰC ĐYT 2")) {
+    if (tokens.includes("HC ĐYT 2") || upperStr.includes("HC ĐYT 2")) {
+    return {
+      font: { name: "Times New Roman", sz: 12, bold: true, italic: false, color: { rgb: "0E7490" } },
+      fill: { patternType: "solid", fgColor: { rgb: "CFFAFE" } },
+      alignment: baseAlign,
+      border: borderObj
+    };
+  }
+  if (tokens.includes("TRỰC ĐYT 2") || upperStr.includes("TRỰC ĐYT 2")) {
       return {
         font: { name: "Times New Roman", sz: 12, bold: true, italic: false, color: { rgb: "5B21B6" } },
         fill: { patternType: "solid", fgColor: { rgb: "EDE9FE" } },
