@@ -896,12 +896,7 @@
       <div class="card-title">
         <span>Bảng Lịch Trực 24/24 &amp; Lịch Công Tác</span>
       </div>
-      <div class="tab1-legend-bar no-print" aria-label="Chú giải trực 24/24 và hành chính">
-        <span class="tab1-legend-item"><span class="chip chip-teal" style="margin:0;">24/24 Điểm chính</span> Trực 24/24 tại trụ sở chính</span>
-        <span class="tab1-legend-item"><span class="chip chip-sky" style="margin:0;">24/24 ĐYT 2</span> Trực 24/24 tại Điểm Y tế 2</span>
-        <span class="tab1-legend-item"><span class="chip chip-slate" style="margin:0;">RT</span> Ra trực (nghỉ sau ca 24/24)</span>
-        <span class="tab1-legend-item"><span class="chip chip-emerald" style="margin:0;">HC Điểm 2</span> Làm hành chính tại Điểm Y tế 2</span>
-      </div>
+
       
 
       <div class="toolbar-panel no-print">
@@ -951,6 +946,7 @@
               <th class="sticky-col" style="min-width:132px;">Ngày</th>
               <th style="min-width:205px;">Trực Điểm Chính (24/24)</th>
               <th style="min-width:165px;">Trực ĐYT 2 (24/24)</th>
+              <th style="min-width:155px;">HC ĐYT 2</th>
               <th style="min-width:155px;">Ra trực</th>
               <th style="min-width:300px;">Lịch Công Tác (Sáng / Chiều)</th>
               <th class="no-print" style="min-width:155px;">Cảnh báo</th>
@@ -1894,7 +1890,7 @@ const DEFAULT_STAFF = [
         if (parsed.selectedMonth) state.selectedMonth = parsed.selectedMonth;
         if (parsed.adminPin) state.adminPin = String(parsed.adminPin);
         if (parsed.staff) state.staff = normalizeStaffList(parsed.staff);
-        if (Array.isArray(parsed.leaders) && parsed.leaders.length > 0) state.leaders = parsed.leaders;
+        if (Array.isArray(parsed.leaders) && parsed.leaders.length > 0) state.leaders = sanitizeLeadersList(parsed.leaders);
         if (parsed.schedule) state.schedule = parsed.schedule;
         if (parsed.registrations) state.registrations = parsed.registrations;
         if (parsed.cloud) {
@@ -1956,6 +1952,7 @@ const DEFAULT_STAFF = [
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           staff: state.staff,
+          leaders: sanitizeLeadersList(state.leaders),
           schedule: state.schedule,
           registrations: state.registrations,
           emailSubscribers: state.emailSubscribers,
@@ -1985,7 +1982,7 @@ const DEFAULT_STAFF = [
           state.staff = normalizeStaffList(data.staff);
         }
         if (Array.isArray(data.leaders) && data.leaders.length > 0) {
-          state.leaders = data.leaders;
+          state.leaders = sanitizeLeadersList(data.leaders);
         }
         if (data.schedule && typeof data.schedule === "object") {
           state.schedule = data.schedule;
@@ -3258,13 +3255,18 @@ const DEFAULT_STAFF = [
         return `<span class="chip ${baseClass}">${escapeHtml(stObj.name)}</span>`;
       };
       const mainHtml = [s1, s2].filter(Boolean).length
-        ? [s1, s2].filter(Boolean).map(s => renderChipWithWarn(s, "chip-teal")).join("") + `<div class="cell-sub-hint">Ca 24/24 • Điểm chính</div>`
+        ? [s1, s2].filter(Boolean).map(s => renderChipWithWarn(s, "chip-teal")).join("")
         : `<span style="color:#94a3b8;">—</span>`;
       const dyt2Html = s3
-        ? renderChipWithWarn(s3, "chip-sky") + `<div class="cell-sub-hint">Ca 24/24 • ĐYT 2</div>`
+        ? renderChipWithWarn(s3, "chip-sky")
+        : `<span style="color:#94a3b8;">—</span>`;
+      const hcDyt2Tasks = tasks.filter(t => t && (String(t.type || "").trim().toLowerCase() === "hc đyt 2" || (t.workLocation === "Điểm Y tế 2" && String(t.type || "").toLowerCase().includes("hành chính"))));
+      const hcDyt2Ids = Array.from(new Set(hcDyt2Tasks.map(t => t.staffId).filter(Boolean)));
+      const hcDyt2Html = hcDyt2Ids.length
+        ? hcDyt2Ids.map(id => getStaffById(id)).filter(Boolean).map(s => renderChipWithWarn(s, "chip-hc-dyt2")).join("")
         : `<span style="color:#94a3b8;">—</span>`;
       const offHtml = offStaff.length
-        ? offStaff.map(s => renderChipWithWarn(s, "chip-slate")).join("") + `<div class="cell-sub-hint">Nghỉ sau ca 24/24</div>`
+        ? offStaff.map(s => renderChipWithWarn(s, "chip-slate")).join("")
         : `<span style="color:#94a3b8;">—</span>`;
 
       const holInfo = getHolidayInfo(iso);
@@ -3273,12 +3275,8 @@ const DEFAULT_STAFF = [
         tasksHtml += `<div style="margin-bottom:3px;"><span class="chip chip-rose" style="font-weight:700;">🏮 ${escapeHtml(holInfo.label)}</span> <span style="font-size:11.5px;color:#9f1239;font-weight:600;">(Toàn đơn vị nghỉ Lễ/Tết, trừ ca trực)</span></div>`;
       }
       if (tasks.length > 0) {
-        const dyt2AdminTasks = tasks.filter(t => t && t.workLocation === "Điểm Y tế 2" && String(t.type || "").toLowerCase().includes("hành chính"));
+        const dyt2AdminTasks = tasks.filter(t => t && (String(t.type || "").trim().toLowerCase() === "hc đyt 2" || (t.workLocation === "Điểm Y tế 2" && String(t.type || "").toLowerCase().includes("hành chính"))));
         const otherTasks = tasks.filter(t => !dyt2AdminTasks.includes(t));
-        if (dyt2AdminTasks.length > 0) {
-          const namesStr = dyt2AdminTasks.map(t => escapeHtml(getStaffById(t.staffId)?.name || "Nhân sự")).join(", ");
-          tasksHtml += `<div style="margin-bottom:3px;"><span class="chip chip-emerald" style="font-weight:700;">HC Điểm 2</span> <b>${namesStr}</b></div>`;
-        }
         tasksHtml += otherTasks.map(t => {
           const st = getStaffById(t.staffId);
           const nm = st ? st.name : "Nhân sự";
@@ -3309,6 +3307,7 @@ const DEFAULT_STAFF = [
           </td>
           <td>${mainHtml}</td>
           <td>${dyt2Html}</td>
+          <td>${hcDyt2Html}</td>
           <td>${offHtml}</td>
           <td>${tasksHtml}</td>
           <td class="no-print">${warnHtml}</td>
@@ -3316,7 +3315,7 @@ const DEFAULT_STAFF = [
       `;
     });
 
-    tbody.innerHTML = html || `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px;">Không có dữ liệu phù hợp bộ lọc.</td></tr>`;
+    tbody.innerHTML = html || `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">Không có dữ liệu phù hợp bộ lọc.</td></tr>`;
   }
 
   function renderRegistrations() {
@@ -3739,7 +3738,7 @@ const DEFAULT_STAFF = [
   function renderLeadersList() {
     const container = document.getElementById("leadersListContainer");
     if (!container) return;
-    const list = Array.isArray(state.leaders) && state.leaders.length ? state.leaders : DEFAULT_LEADERS;
+    const list = sanitizeLeadersList(state.leaders);
     container.innerHTML = list.map(item => `
       <div class="leader-row-card">
         <div class="leader-role-text">${escapeHtml(item.role)}</div>
@@ -3750,7 +3749,7 @@ const DEFAULT_STAFF = [
 
   function openLeadersEditorModal() {
     if (!state.isAdmin) return;
-    const list = Array.isArray(state.leaders) && state.leaders.length ? state.leaders : JSON.parse(JSON.stringify(DEFAULT_LEADERS));
+    const list = sanitizeLeadersList(state.leaders);
     const rowsHtml = list.map((item, idx) => `
       <div style="border:1px solid var(--slate-200);border-radius:10px;padding:9px;margin-bottom:8px;background:var(--slate-50);">
         <div class="form-group" style="margin-bottom:6px;">
@@ -3921,6 +3920,13 @@ const DEFAULT_STAFF = [
       const curM1 = entry.main1 || "";
       const curM2 = entry.main2 || "";
       const curD2 = entry.dyt2 || "";
+      const curTasksArr = Array.isArray(entry.tasks) ? entry.tasks : [];
+      const curHcDyt2Tasks = curTasksArr.filter(t => t && (String(t.type || "").trim().toLowerCase() === "hc đyt 2" || (t.workLocation === "Điểm Y tế 2" && String(t.type || "").toLowerCase().includes("hành chính"))));
+      const curHcDyt2Doc = (curHcDyt2Tasks.find(t => { const st = getStaffById(t.staffId); return st && isClinicalLeadTitle(st.title); }) || {}).staffId || "";
+      const curHcDyt2Nurse = (curHcDyt2Tasks.find(t => { const st = getStaffById(t.staffId); return st && isNurseOrMidwifeTitle(st.title); }) || {}).staffId || "";
+      const hcDocPool = state.staff.filter(s => s.name === "Bác sĩ Nuôi" || s.name === "Bác sĩ An");
+      const hcDocOpts = `<option value="">-- Không xếp --</option>` + hcDocPool.map(s => `<option value="${s.id}" ${s.id === curHcDyt2Doc ? "selected" : ""}>${escapeHtml(s.name)} (${escapeHtml(s.title)})</option>`).join("");
+      const hcNurseOpts = `<option value="">-- Không xếp --</option>` + state.staff.filter(s => !s.isAdminOnly && isNurseOrMidwifeTitle(s.title)).map(s => `<option value="${s.id}" ${s.id === curHcDyt2Nurse ? "selected" : ""}>${escapeHtml(s.name)} (${escapeHtml(s.title)})</option>`).join("");
 
       const leadSuggestions = getSuggestedReplacements(iso, "lead", [curM2, curD2]);
       const nurseSuggestionsM2 = getSuggestedReplacements(iso, "nurse", [curM1, curD2]);
@@ -3992,7 +3998,19 @@ const DEFAULT_STAFF = [
         <div class="form-group">
           <label class="form-label">Điểm Y tế 2 (Điều dưỡng / Hộ sinh)</label>
           <select class="form-control" id="editDyt2">${buildSmartOpts(nurseSuggestionsD2, curD2)}</select>
-
+        </div>
+        <div style="background:#ecfeff;border:1px solid #67e8f9;border-radius:10px;padding:10px;margin-bottom:10px;">
+          <div style="font-size:12.5px;font-weight:700;color:#0e7490;margin-bottom:6px;">Phân công Hành chính Điểm Y tế 2 (HC ĐYT 2)</div>
+          <div class="row-2">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" style="font-size:11.5px;color:#0e7490;">Bác sĩ (Nuôi / An luân phiên)</label>
+              <select class="form-control" id="editHcDyt2Doc">${hcDocOpts}</select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" style="font-size:11.5px;color:#0e7490;">Điều dưỡng / Hộ sinh</label>
+              <select class="form-control" id="editHcDyt2Nurse">${hcNurseOpts}</select>
+            </div>
+          </div>
         </div>
 
         <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px;margin-bottom:10px;">
@@ -4214,11 +4232,21 @@ const DEFAULT_STAFF = [
       document.getElementById("btnSaveDayEdit").onclick = () => safeRun(() => {
         const prevSnapshot = snapshotDay(iso);
         const cur = state.schedule[iso] || {};
+        const baseTasks = (Array.isArray(cur.tasks) ? JSON.parse(JSON.stringify(cur.tasks)) : [])
+          .filter(t => !(t && (String(t.type || "").trim().toLowerCase() === "hc đyt 2" || (t.workLocation === "Điểm Y tế 2" && String(t.type || "").toLowerCase().includes("hành chính")))));
+        const newHcDoc = document.getElementById("editHcDyt2Doc")?.value || "";
+        const newHcNurse = document.getElementById("editHcDyt2Nurse")?.value || "";
+        if (newHcDoc) {
+          baseTasks.push({ id: "t_dyt2_hc_doc_" + iso + "_" + newHcDoc, staffId: newHcDoc, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Hành chính Điểm Y tế 2" });
+        }
+        if (newHcNurse) {
+          baseTasks.push({ id: "t_dyt2_hc_nur_" + iso + "_" + newHcNurse, staffId: newHcNurse, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Hành chính Điểm Y tế 2" });
+        }
         const nextCandidate = {
           main1: document.getElementById("editMain1").value || "",
           main2: document.getElementById("editMain2").value || "",
           dyt2: document.getElementById("editDyt2").value || "",
-          tasks: Array.isArray(cur.tasks) ? JSON.parse(JSON.stringify(cur.tasks)) : []
+          tasks: baseTasks
         };
 
         state.schedule[iso] = nextCandidate;
@@ -4907,6 +4935,9 @@ const DEFAULT_STAFF = [
       if (t.session === "Cả ngày" || t.session === sessionName) {
         let abbr = normalizeScheduleAbbr(t.type, iso);
         const lowType = String(t.type || "").trim().toLowerCase();
+        if (t.workLocation === "Điểm Y tế 2" && lowType.includes("hành chính")) {
+          abbr = "HC ĐYT 2";
+        }
         if (lowType === "tiêm ngừa") {
           const fixedBranch = getFixedVaccinationBranch(iso);
           const stObj = getStaffById(staffId);
