@@ -976,7 +976,7 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">Nhân sự đăng ký *</label>
+        <label class="form-label">Nhân sự được đăng ký *</label>
         <div class="searchable-combo" id="regStaffCombo">
           <input type="text" class="form-control" id="regStaffSearchInput" value="" placeholder="Gõ tên hoặc chọn từ danh sách" autocomplete="off" />
           <select class="form-control hidden" id="regStaffSelect"></select>
@@ -3733,9 +3733,7 @@ const DEFAULT_STAFF = [
     const renderList = (items, emptyText) => {
       if (!items.length) return `<div style="font-size:12px;color:#64748b;padding:4px 2px;">${emptyText}</div>`;
       return items.map(it => {
-        const dutyDot = it.isDuty
-          ? `<span class="chip chip-amber" style="margin:0;padding:1px 6px;font-size:10.5px;">Trực 24/24</span>`
-          : (it.isHcDyt2 ? `<span class="chip chip-hc-dyt2" style="margin:0;padding:1px 6px;font-size:10.5px;">HC ĐYT 2</span>` : "");
+        const dutyDot = "";
         return `
           <div class="presence-item">
             <div style="min-width:0;">
@@ -4074,23 +4072,21 @@ const DEFAULT_STAFF = [
         : `<p style="font-size:12px;color:#64748b;margin:4px 0 8px;">Chưa có lịch công tác/nghỉ riêng trong ngày.</p>`;
 
       showModal(`Xếp Lịch Ngày ${formatVNDate(iso)}`, `
-        <div class="form-group">
-          <label class="form-label">Điểm chính 1 (Bác sĩ / Y sĩ)</label>
-          <select class="form-control" id="editMain1">${buildSmartOpts(leadSuggestions, curM1)}</select>
-
-        </div>
-        <div class="form-group">
-          <label class="form-label">Điểm chính 2 (Điều dưỡng / Hộ sinh)</label>
-          <select class="form-control" id="editMain2">${buildSmartOpts(nurseSuggestionsM2, curM2)}</select>
-
-        </div>
-        <div class="form-group">
-          <label class="form-label">Điểm Y tế 2 (Điều dưỡng / Hộ sinh)</label>
-          <select class="form-control" id="editDyt2">${buildSmartOpts(nurseSuggestionsD2, curD2)}</select>
-        </div>
         <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px;margin-bottom:10px;">
-          <div style="font-size:12.5px;font-weight:700;color:#0f3d3e;margin-bottom:6px;">Trực 24/24 &amp; Phân công HC ĐYT 2</div>
-          <div class="row-2" style="margin-bottom:8px;">
+          <div style="font-size:12.5px;font-weight:700;color:#0f3d3e;margin-bottom:8px;">Trực 24/24 &amp; Phân công HC ĐYT 2</div>
+          <div class="form-group">
+            <label class="form-label">Điểm chính 1 (Bác sĩ / Y sĩ)</label>
+            <select class="form-control" id="editMain1">${buildSmartOpts(leadSuggestions, curM1)}</select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Điểm chính 2 (Điều dưỡng / Hộ sinh)</label>
+            <select class="form-control" id="editMain2">${buildSmartOpts(nurseSuggestionsM2, curM2)}</select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Điểm Y tế 2 (Điều dưỡng / Hộ sinh)</label>
+            <select class="form-control" id="editDyt2">${buildSmartOpts(nurseSuggestionsD2, curD2)}</select>
+          </div>
+          <div class="row-2" style="margin-bottom:0;">
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" style="font-size:11.5px;color:#0e7490;">HC ĐYT 2 – Bác sĩ (Nuôi / An luân phiên)</label>
               <select class="form-control" id="editHcDyt2Doc">${hcDocOpts}</select>
@@ -4112,6 +4108,8 @@ const DEFAULT_STAFF = [
                 <option value="main1">Điểm chính 1 (BS/YS)</option>
                 <option value="main2">Điểm chính 2 (ĐD/HS)</option>
                 <option value="dyt2">Điểm Y tế 2 (ĐD/HS)</option>
+                <option value="hcDyt2Doc">HC ĐYT 2 – Bác sĩ</option>
+                <option value="hcDyt2Nurse">HC ĐYT 2 – Điều dưỡng / Hộ sinh</option>
               </select>
             </div>
             <div class="form-group" style="margin-bottom:0;">
@@ -4202,9 +4200,18 @@ const DEFAULT_STAFF = [
         const m2Val = document.getElementById("editMain2")?.value || "";
         const d2Val = document.getElementById("editDyt2")?.value || "";
 
-        const roleKind = slot === "main1" ? "lead" : "nurse";
-        const excludeIds = [m1Val, m2Val, d2Val].filter(Boolean);
-        const candidates = getSuggestedReplacements(iso, roleKind, excludeIds).filter(it => it.isFree);
+        let candidates = [];
+        if (slot === "hcDyt2Doc") {
+          const curHcDoc = document.getElementById("editHcDyt2Doc")?.value || "";
+          candidates = hcDocPool.filter(s => s.id !== curHcDoc).map(s => ({ staff: s, isFree: true, monthCount: 0 }));
+        } else if (slot === "hcDyt2Nurse") {
+          const curHcNurse = document.getElementById("editHcDyt2Nurse")?.value || "";
+          candidates = state.staff.filter(s => !s.isAdminOnly && isNurseOrMidwifeTitle(s.title) && s.id !== curHcNurse).map(s => ({ staff: s, isFree: true, monthCount: 0 }));
+        } else {
+          const roleKind = slot === "main1" ? "lead" : "nurse";
+          const excludeIds = [m1Val, m2Val, d2Val].filter(Boolean);
+          candidates = getSuggestedReplacements(iso, roleKind, excludeIds).filter(it => it.isFree);
+        }
 
         if (!candidates.length) {
           candEl.innerHTML = `<option value="">-- Không còn nhân sự rảnh phù hợp --</option>`;
@@ -4258,7 +4265,7 @@ const DEFAULT_STAFF = [
           showModal("Chưa có nhân sự rảnh phù hợp", "<p style='margin:0;'>Hiện không có nhân sự rảnh (không vướng công tác/nghỉ hay ra trực liền kề) cho vị trí này trong ngày.</p>");
           return;
         }
-        const targetSelectId = slot === "main1" ? "editMain1" : (slot === "main2" ? "editMain2" : "editDyt2");
+        const targetSelectId = slot === "main1" ? "editMain1" : (slot === "main2" ? "editMain2" : (slot === "dyt2" ? "editDyt2" : (slot === "hcDyt2Doc" ? "editHcDyt2Doc" : "editHcDyt2Nurse")));
         const targetSel = document.getElementById(targetSelectId);
         if (targetSel) {
           targetSel.value = pickedId;
