@@ -4117,24 +4117,8 @@ const DEFAULT_STAFF = [
               <select class="form-control" id="swapFreeStaffSelect"></select>
             </div>
           </div>
-          <button type="button" class="btn btn-amber btn-sm btn-block" id="btnApplyFreeStaffSwap" style="margin-bottom:10px;">Áp dụng người rảnh thay thế vào vị trí đã chọn</button>
-          <div style="border-top:1px dashed #fcd34d;padding-top:8px;">
-            <div style="font-size:12px;font-weight:700;color:#92400e;margin-bottom:6px;">Đổi nhân sự làm HC ĐYT 2</div>
-            <div class="row-2" style="margin-bottom:6px;">
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" style="font-size:11.5px;">Vai trò HC ĐYT 2 cần đổi</label>
-                <select class="form-control" id="swapHcRoleSlot">
-                  <option value="doc">HC ĐYT 2 – Bác sĩ</option>
-                  <option value="nurse">HC ĐYT 2 – Điều dưỡng / Hộ sinh</option>
-                </select>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" style="font-size:11.5px;">Nhân sự thay thế HC ĐYT 2</label>
-                <select class="form-control" id="swapHcStaffSelect"></select>
-              </div>
-            </div>
-            <button type="button" class="btn btn-amber btn-sm btn-block" id="btnApplyHcStaffSwap">Áp dụng đổi nhân sự HC ĐYT 2</button>
-          </div>
+          <button type="button" class="btn btn-amber btn-sm btn-block" id="btnApplyFreeStaffSwap">Áp dụng người rảnh thay thế vào vị trí đã chọn</button>
+
         </div>
 
         <div style="border-top:1px solid #e2e8f0;padding-top:10px;margin-top:10px;">
@@ -4222,41 +4206,13 @@ const DEFAULT_STAFF = [
         ).join("");
       };
 
-      const refreshHcSwapCandidates = () => {
-        const roleEl = document.getElementById("swapHcRoleSlot");
-        const candEl = document.getElementById("swapHcStaffSelect");
-        if (!roleEl || !candEl) return;
-        const role = roleEl.value;
-        const curDoc = document.getElementById("editHcDyt2Doc")?.value || "";
-        const curNur = document.getElementById("editHcDyt2Nurse")?.value || "";
-        const pool = role === "doc"
-          ? hcDocPool.filter(s => s.id !== curDoc)
-          : state.staff.filter(s => !s.isAdminOnly && isNurseOrMidwifeTitle(s.title) && s.id !== curNur);
-        if (!pool.length) {
-          candEl.innerHTML = `<option value="">-- Không có nhân sự thay thế --</option>`;
-          return;
-        }
-        candEl.innerHTML = pool.map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.title)})</option>`).join("");
-      };
       document.getElementById("swapTargetSlot").onchange = refreshFreeSwapCandidates;
       document.getElementById("editMain1").onchange = refreshFreeSwapCandidates;
       document.getElementById("editMain2").onchange = refreshFreeSwapCandidates;
       document.getElementById("editDyt2").onchange = refreshFreeSwapCandidates;
-      document.getElementById("swapHcRoleSlot").onchange = refreshHcSwapCandidates;
-      document.getElementById("editHcDyt2Doc").onchange = refreshHcSwapCandidates;
-      document.getElementById("editHcDyt2Nurse").onchange = refreshHcSwapCandidates;
+      document.getElementById("editHcDyt2Doc").onchange = refreshFreeSwapCandidates;
+      document.getElementById("editHcDyt2Nurse").onchange = refreshFreeSwapCandidates;
       refreshFreeSwapCandidates();
-      refreshHcSwapCandidates();
-      document.getElementById("btnApplyHcStaffSwap").onclick = () => safeRun(() => {
-        const role = document.getElementById("swapHcRoleSlot").value;
-        const picked = document.getElementById("swapHcStaffSelect").value;
-        if (!picked) return;
-        const targetEl = document.getElementById(role === "doc" ? "editHcDyt2Doc" : "editHcDyt2Nurse");
-        if (targetEl) {
-          targetEl.value = picked;
-          refreshHcSwapCandidates();
-        }
-      });
 
       document.getElementById("btnApplyFreeStaffSwap").onclick = () => safeRun(() => {
         const slot = document.getElementById("swapTargetSlot").value;
@@ -4743,12 +4699,27 @@ const DEFAULT_STAFF = [
       lastDutyIdx[s.id] = -99;
     });
 
-    // Dò ngày cuối tháng trước để tránh vi phạm ra trực liền kề ngày mùng 1
-    const firstDayPrevIso = addDaysISO(dates[0], -1);
-    const firstDayPrevEntry = state.schedule[firstDayPrevIso] || {};
-    [firstDayPrevEntry.main1, firstDayPrevEntry.main2, firstDayPrevEntry.dyt2].filter(Boolean).forEach(id => {
-      if (lastDutyIdx[id] !== undefined) lastDutyIdx[id] = -1;
+    // Lịch cuốn chiếu: dò ngược 31 ngày trước ngày mùng 1 của tháng để nối tiếp chính xác thứ tự xoay vòng tua trực 24/24 từ tháng trước
+    const lastMainIdx = {};
+    const lastDyt2Idx = {};
+    eligibleAll.forEach(s => {
+      lastMainIdx[s.id] = -999;
+      lastDyt2Idx[s.id] = -999;
     });
+    for (let offset = -31; offset <= -1; offset++) {
+      const pIso = addDaysISO(dates[0], offset);
+      const pEntry = state.schedule[pIso] || {};
+      [pEntry.main1, pEntry.main2].filter(Boolean).forEach(id => {
+        if (lastDutyIdx[id] !== undefined) {
+          lastDutyIdx[id] = offset;
+          lastMainIdx[id] = offset;
+        }
+      });
+      if (pEntry.dyt2 && lastDutyIdx[pEntry.dyt2] !== undefined) {
+        lastDutyIdx[pEntry.dyt2] = offset;
+        lastDyt2Idx[pEntry.dyt2] = offset;
+      }
+    }
 
     // Nếu onlyEmpty: tính trước số tua hiện có trong tháng
     if (onlyEmpty) {
@@ -4898,9 +4869,30 @@ const DEFAULT_STAFF = [
     const dyt2AdminDocPool = [bsNuoi, bsAn].filter(Boolean);
 
     const dyt2AdminDocCount = {};
-    dyt2AdminDocPool.forEach(s => { dyt2AdminDocCount[s.id] = 0; });
+    const lastHcDocIdx = {};
+    dyt2AdminDocPool.forEach(s => { dyt2AdminDocCount[s.id] = 0; lastHcDocIdx[s.id] = -999; });
     const dyt2AdminNurseCount = {};
-    nursePool.forEach(s => { dyt2AdminNurseCount[s.id] = 0; });
+    const lastHcNurseIdx = {};
+    nursePool.forEach(s => { dyt2AdminNurseCount[s.id] = 0; lastHcNurseIdx[s.id] = -999; });
+
+    // Lịch cuốn chiếu HC ĐYT 2: dò ngược 31 ngày trước ngày mùng 1 của tháng để nối tiếp đúng thứ tự xoay vòng
+    for (let offset = -31; offset <= -1; offset++) {
+      const pIso = addDaysISO(dates[0], offset);
+      const pEntry = state.schedule[pIso] || {};
+      const pTasks = Array.isArray(pEntry.tasks) ? pEntry.tasks : [];
+      if (pEntry.hcDyt2Doc && lastHcDocIdx[pEntry.hcDyt2Doc] !== undefined) {
+        lastHcDocIdx[pEntry.hcDyt2Doc] = offset;
+      }
+      if (pEntry.hcDyt2Nurse && lastHcNurseIdx[pEntry.hcDyt2Nurse] !== undefined) {
+        lastHcNurseIdx[pEntry.hcDyt2Nurse] = offset;
+      }
+      pTasks.forEach(t => {
+        if (t && isHcDyt2Task(t)) {
+          if (lastHcDocIdx[t.staffId] !== undefined) lastHcDocIdx[t.staffId] = offset;
+          if (lastHcNurseIdx[t.staffId] !== undefined) lastHcNurseIdx[t.staffId] = offset;
+        }
+      });
+    }
 
     if (onlyEmpty) {
       dates.forEach(iso => {
