@@ -927,7 +927,15 @@
 
       <!-- Admin Quick Schedule Tools -->
       <div class="admin-toolbar-box no-print hidden" id="adminScheduleTools">
-        <div class="toolbar-section-label" style="color:#0f3d3e;">Tác vụ quản trị lịch tháng</div>
+        <div class="toolbar-section-label" style="color:#0f3d3e;">Tác vụ quản trị lịch tuần (từ Thứ 2) &amp; lịch tháng</div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;background:#fff;border:1px solid #99f6e4;border-radius:10px;padding:8px 10px;">
+          <label class="form-label" style="margin:0;white-space:nowrap;color:#0f3d3e;">Tuần (bắt đầu Thứ 2):</label>
+          <input type="date" class="form-control" id="adminWeekAnchorInput" style="max-width:175px;min-height:34px;padding:5px 9px;font-size:13px;" />
+          <span class="chip chip-teal" id="adminWeekRangeBadge" style="margin:0;">T2 – CN</span>
+          <button type="button" class="btn btn-primary btn-sm" id="btnAutoScheduleWeek">Xếp lịch tự động tuần</button>
+          <button type="button" class="btn btn-amber btn-sm" id="btnFillEmptyWeek">Điền ô trống tuần</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btnClearWeek">Xoá lịch tuần</button>
+        </div>
         <div class="btn-toolbar" style="margin-bottom:0;">
           <button type="button" class="btn btn-primary btn-sm" id="btnAutoSchedule">Tự động xếp lịch tháng</button>
           <button type="button" class="btn btn-amber btn-sm" id="btnFillEmpty">Điền ô trống</button>
@@ -1230,6 +1238,7 @@
               <th style="min-width:155px;">Đơn vị</th>
               <th style="min-width:105px;">Điểm chính</th>
               <th style="min-width:95px;">ĐYT 2</th>
+              <th style="min-width:105px;">HC ĐYT 2</th>
               <th style="min-width:105px;">Tổng trực</th>
               <th style="min-width:105px;">Trực T7/CN</th>
               <th style="white-space:normal;min-width:145px;line-height:1.35;text-align:center;">Công tác<br><span style="font-size:11px;font-weight:600;text-transform:none;">(Tập huấn / Học /<br>Tiêm / Hỗ trợ)</span></th>
@@ -2471,9 +2480,14 @@ const DEFAULT_STAFF = [
       warnings.push("Trùng người trực trong cùng ngày");
     }
 
+    const prev2Entry = state.schedule[addDaysISO(iso, -2)] || {};
+    const prev2DutyIds = [prev2Entry.main1, prev2Entry.main2, prev2Entry.dyt2].filter(Boolean);
     todayDuty.forEach(s => {
       if (s.isAdminOnly) warnings.push(`${s.name} thuộc chế độ Hành chính`);
       if (prevDutyIds.includes(s.id)) warnings.push(`${s.name} vi phạm ra trực liền kề`);
+      else if (isNurseOrMidwifeTitle(s.title) && prev2DutyIds.includes(s.id)) {
+        warnings.push(`${s.name} trực 24/24 quá gần lần trước (cách 1 ngày)`);
+      }
     });
 
     const dayHol = getHolidayInfo(iso);
@@ -2727,44 +2741,14 @@ const DEFAULT_STAFF = [
       return tp.includes("nghỉ") || tp.includes("vắng") || t.workLocation === "Không có mặt tại đơn vị";
     }).map(t => t.staffId));
 
-    // Quy tắc cuốn chiếu dễ đoán cho HC ĐYT 2 (ngày T2-T6, trừ Lễ/Tết):
-    // - Bác sĩ HC ĐYT 2: luân phiên đều giữa Bác sĩ Nuôi và Bác sĩ An theo chu kỳ ngày
-    // - ĐD/HS HC ĐYT 2: xoay vòng cuốn chiếu theo danh sách ĐD/HS tham gia trực (tránh trùng ca trực/ra trực cùng ngày)
-    const docPool = state.staff
-      .filter(s => s.name === "Bác sĩ Nuôi" || s.name === "Bác sĩ An")
-      .sort((a, b) => a.name.localeCompare(b.name, "vi"));
-    const nursePool = state.staff
-      .filter(s => !s.isAdminOnly && isNurseOrMidwifeTitle(s.title))
-      .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    const docPool = state.staff.filter(s => s.name === "Bác sĩ Nuôi" || s.name === "Bác sĩ An");
+    const nursePool = state.staff.filter(s => !s.isAdminOnly && isNurseOrMidwifeTitle(s.title));
+    const daySeed = Number(iso.replace(/-/g, "")) || 1;
 
-    const [yy, mm, dd] = iso.split("-").map(Number);
-    const epochDay = Math.floor(Date.UTC(yy, mm - 1, dd) / 86400000);
-
-    let docChoice = null;
-    if (docPool.length > 0) {
-      const baseIdx = ((epochDay % docPool.length) + docPool.length) % docPool.length;
-      for (let off = 0; off < docPool.length; off++) {
-        const cand = docPool[(baseIdx + off) % docPool.length];
-        if (!todayDuty.has(cand.id) && !prevDuty.has(cand.id) && !busyIds.has(cand.id)) {
-          docChoice = cand;
-          break;
-        }
-      }
-      if (!docChoice) docChoice = docPool[baseIdx];
-    }
-
-    let nurseChoice = null;
-    if (nursePool.length > 0) {
-      const baseNIdx = ((epochDay % nursePool.length) + nursePool.length) % nursePool.length;
-      for (let off = 0; off < nursePool.length; off++) {
-        const cand = nursePool[(baseNIdx + off) % nursePool.length];
-        if (!todayDuty.has(cand.id) && !prevDuty.has(cand.id) && !busyIds.has(cand.id)) {
-          nurseChoice = cand;
-          break;
-        }
-      }
-      if (!nurseChoice) nurseChoice = nursePool[baseNIdx];
-    }
+    const freeDocs = docPool.filter(s => !todayDuty.has(s.id) && !prevDuty.has(s.id) && !busyIds.has(s.id));
+    const docChoice = (freeDocs.length ? freeDocs : docPool)[daySeed % Math.max(1, (freeDocs.length ? freeDocs : docPool).length)];
+    const freeNurses = nursePool.filter(s => !todayDuty.has(s.id) && !prevDuty.has(s.id) && !busyIds.has(s.id));
+    const nurseChoice = (freeNurses.length ? freeNurses : nursePool)[daySeed % Math.max(1, (freeNurses.length ? freeNurses : nursePool).length)];
 
     const autoIds = [];
     if (docChoice) autoIds.push(docChoice.id);
@@ -3809,15 +3793,18 @@ const DEFAULT_STAFF = [
     const dates = getMonthDates(state.selectedMonth);
     let html = "";
     state.staff.forEach((s, idx) => {
-      let mainCnt = 0, dyt2Cnt = 0, wkndCnt = 0, taskCnt = 0;
+      let mainCnt = 0, dyt2Cnt = 0, hcDyt2Cnt = 0, wkndCnt = 0, taskCnt = 0;
       let workTripCnt = 0, leaveCnt = 0;
       dates.forEach(iso => {
         const e = state.schedule[iso] || {};
         const dow = getDayOfWeekInfo(iso);
         const inMain = e.main1 === s.id || e.main2 === s.id;
         const inDyt2 = e.dyt2 === s.id;
+        const hcIds = getEffectiveHcDyt2StaffIds(iso);
+        const inHcDyt2 = hcIds.includes(s.id);
         if (inMain) mainCnt++;
         if (inDyt2) dyt2Cnt++;
+        if (inHcDyt2) hcDyt2Cnt++;
         if ((inMain || inDyt2) && dow.isWeekend) wkndCnt++;
         if (Array.isArray(e.tasks)) {
           e.tasks.filter(t => t.staffId === s.id).forEach(t => {
@@ -3841,6 +3828,7 @@ const DEFAULT_STAFF = [
           <td>${escapeHtml(s.dept)}</td>
           <td><b>${mainCnt}</b></td>
           <td><b>${dyt2Cnt}</b></td>
+          <td><span class="chip chip-hc-dyt2">${hcDyt2Cnt}</span></td>
           <td><span class="chip chip-teal">${mainCnt + dyt2Cnt}</span></td>
           <td>${wkndCnt}</td>
           <td style="text-align:center;vertical-align:middle;">${workTripCnt > 0 ? `<button type="button" class="chip chip-emerald" style="border:none;cursor:pointer;line-height:1.25;text-align:center;" onclick="window.__showStaffMonthDetails('${s.id}','work')"><b>${workTripCnt}</b><br><span style="font-size:10.5px;">công tác</span></button>` : `<span style="color:#94a3b8;">0</span>`}</td>
@@ -4147,8 +4135,24 @@ const DEFAULT_STAFF = [
               <select class="form-control" id="swapFreeStaffSelect"></select>
             </div>
           </div>
-          <button type="button" class="btn btn-amber btn-sm btn-block" id="btnApplyFreeStaffSwap">Áp dụng người rảnh thay thế vào vị trí đã chọn</button>
-
+          <button type="button" class="btn btn-amber btn-sm btn-block" id="btnApplyFreeStaffSwap" style="margin-bottom:10px;">Áp dụng người rảnh thay thế vào vị trí đã chọn</button>
+          <div style="border-top:1px dashed #fcd34d;padding-top:8px;">
+            <div style="font-size:12px;font-weight:700;color:#92400e;margin-bottom:6px;">Đổi nhân sự làm HC ĐYT 2</div>
+            <div class="row-2" style="margin-bottom:6px;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" style="font-size:11.5px;">Vai trò HC ĐYT 2 cần đổi</label>
+                <select class="form-control" id="swapHcRoleSlot">
+                  <option value="doc">HC ĐYT 2 – Bác sĩ</option>
+                  <option value="nurse">HC ĐYT 2 – Điều dưỡng / Hộ sinh</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" style="font-size:11.5px;">Nhân sự thay thế HC ĐYT 2</label>
+                <select class="form-control" id="swapHcStaffSelect"></select>
+              </div>
+            </div>
+            <button type="button" class="btn btn-amber btn-sm btn-block" id="btnApplyHcStaffSwap">Áp dụng đổi nhân sự HC ĐYT 2</button>
+          </div>
         </div>
 
         <div style="border-top:1px solid #e2e8f0;padding-top:10px;margin-top:10px;">
@@ -4236,13 +4240,41 @@ const DEFAULT_STAFF = [
         ).join("");
       };
 
+      const refreshHcSwapCandidates = () => {
+        const roleEl = document.getElementById("swapHcRoleSlot");
+        const candEl = document.getElementById("swapHcStaffSelect");
+        if (!roleEl || !candEl) return;
+        const role = roleEl.value;
+        const curDoc = document.getElementById("editHcDyt2Doc")?.value || "";
+        const curNur = document.getElementById("editHcDyt2Nurse")?.value || "";
+        const pool = role === "doc"
+          ? hcDocPool.filter(s => s.id !== curDoc)
+          : state.staff.filter(s => !s.isAdminOnly && isNurseOrMidwifeTitle(s.title) && s.id !== curNur);
+        if (!pool.length) {
+          candEl.innerHTML = `<option value="">-- Không có nhân sự thay thế --</option>`;
+          return;
+        }
+        candEl.innerHTML = pool.map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.title)})</option>`).join("");
+      };
       document.getElementById("swapTargetSlot").onchange = refreshFreeSwapCandidates;
       document.getElementById("editMain1").onchange = refreshFreeSwapCandidates;
       document.getElementById("editMain2").onchange = refreshFreeSwapCandidates;
       document.getElementById("editDyt2").onchange = refreshFreeSwapCandidates;
-      document.getElementById("editHcDyt2Doc").onchange = refreshFreeSwapCandidates;
-      document.getElementById("editHcDyt2Nurse").onchange = refreshFreeSwapCandidates;
+      document.getElementById("swapHcRoleSlot").onchange = refreshHcSwapCandidates;
+      document.getElementById("editHcDyt2Doc").onchange = refreshHcSwapCandidates;
+      document.getElementById("editHcDyt2Nurse").onchange = refreshHcSwapCandidates;
       refreshFreeSwapCandidates();
+      refreshHcSwapCandidates();
+      document.getElementById("btnApplyHcStaffSwap").onclick = () => safeRun(() => {
+        const role = document.getElementById("swapHcRoleSlot").value;
+        const picked = document.getElementById("swapHcStaffSelect").value;
+        if (!picked) return;
+        const targetEl = document.getElementById(role === "doc" ? "editHcDyt2Doc" : "editHcDyt2Nurse");
+        if (targetEl) {
+          targetEl.value = picked;
+          refreshHcSwapCandidates();
+        }
+      });
 
       document.getElementById("btnApplyFreeStaffSwap").onclick = () => safeRun(() => {
         const slot = document.getElementById("swapTargetSlot").value;
@@ -4702,16 +4734,10 @@ const DEFAULT_STAFF = [
       return state.staff.find(s => String(s.name || "").trim().toLowerCase() === target) || null;
     };
 
-    // Tách riêng 2 nhóm chức danh để xếp lịch cuốn chiếu, dễ nhớ, dễ đoán:
-    // - Nhóm 1: Bác sĩ / Y sĩ (xếp Điểm chính 1)
-    // - Nhóm 2: Điều dưỡng / Hộ sinh (xếp Điểm chính 2 và Trực ĐYT 2, cân bằng 2 trụ sở, không trực cùng 1 trụ sở ở 2 lần liền kề)
+    // Tập hợp linh động tất cả nhân sự "Tham gia trực" (!isAdminOnly)
     const eligibleAll = state.staff.filter(s => !s.isAdminOnly);
-    const leadPool = eligibleAll
-      .filter(s => isClinicalLeadTitle(s.title))
-      .sort((a, b) => a.name.localeCompare(b.name, "vi"));
-    const nursePool = eligibleAll
-      .filter(s => isNurseOrMidwifeTitle(s.title))
-      .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    const leadPool = eligibleAll.filter(s => isClinicalLeadTitle(s.title));
+    const nursePool = eligibleAll.filter(s => isNurseOrMidwifeTitle(s.title));
 
     if (leadPool.length === 0 || nursePool.length < 2) {
       showModal(
@@ -4721,52 +4747,46 @@ const DEFAULT_STAFF = [
       return;
     }
 
+    // Bộ đếm công bằng trong tháng để luân phiên cân bằng ở cả 2 trụ sở
     const dutyCount = {};
     const mainCount = {};
     const dyt2Count = {};
-    const lastDutyBranch = {}; // "main" | "dyt2"
-    const lastDutyDayIdx = {};
+    const wkndCount = {};
+    const lastDutyIdx = {};
     eligibleAll.forEach(s => {
       dutyCount[s.id] = 0;
       mainCount[s.id] = 0;
       dyt2Count[s.id] = 0;
-      lastDutyBranch[s.id] = "";
-      lastDutyDayIdx[s.id] = -999;
+      wkndCount[s.id] = 0;
+      lastDutyIdx[s.id] = -99;
     });
 
-    // Dò ngược 31 ngày trước ngày đầu tháng để giữ cuốn chiếu liền mạch (kể cả trụ sở lần trực gần nhất)
-    for (let offset = -31; offset <= -1; offset++) {
-      const pIso = addDaysISO(dates[0], offset);
-      const pEntry = state.schedule[pIso] || {};
-      [pEntry.main1, pEntry.main2].filter(Boolean).forEach(id => {
-        if (dutyCount[id] !== undefined) {
-          lastDutyBranch[id] = "main";
-          lastDutyDayIdx[id] = offset;
-        }
-      });
-      if (pEntry.dyt2 && dutyCount[pEntry.dyt2] !== undefined) {
-        lastDutyBranch[pEntry.dyt2] = "dyt2";
-        lastDutyDayIdx[pEntry.dyt2] = offset;
-      }
-    }
+    // Dò ngày cuối tháng trước để tránh vi phạm ra trực liền kề ngày mùng 1
+    const firstDayPrevIso = addDaysISO(dates[0], -1);
+    const firstDayPrevEntry = state.schedule[firstDayPrevIso] || {};
+    [firstDayPrevEntry.main1, firstDayPrevEntry.main2, firstDayPrevEntry.dyt2].filter(Boolean).forEach(id => {
+      if (lastDutyIdx[id] !== undefined) lastDutyIdx[id] = -1;
+    });
 
+    // Nếu onlyEmpty: tính trước số tua hiện có trong tháng
     if (onlyEmpty) {
       dates.forEach((iso, dIdx) => {
         const e = state.schedule[iso];
         if (!e) return;
+        const dow = getDayOfWeekInfo(iso);
         [e.main1, e.main2].filter(Boolean).forEach(id => {
           if (dutyCount[id] !== undefined) {
             dutyCount[id]++;
             mainCount[id]++;
-            lastDutyBranch[id] = "main";
-            lastDutyDayIdx[id] = dIdx;
+            if (dow.isWeekend) wkndCount[id]++;
+            lastDutyIdx[id] = dIdx;
           }
         });
         if (e.dyt2 && dutyCount[e.dyt2] !== undefined) {
           dutyCount[e.dyt2]++;
           dyt2Count[e.dyt2]++;
-          lastDutyBranch[e.dyt2] = "dyt2";
-          lastDutyDayIdx[e.dyt2] = dIdx;
+          if (dow.isWeekend) wkndCount[e.dyt2]++;
+          lastDutyIdx[e.dyt2] = dIdx;
         }
       });
     }
@@ -4780,139 +4800,500 @@ const DEFAULT_STAFF = [
       });
     };
 
-    const isDdNhung = (st) => st && String(st.name || "").trim().toLowerCase() === "điều dưỡng nhung";
-
-    // ĐD Nhung được xếp trực 24/24 ít hơn những người khác trong nhóm ĐD/HS (vd: tối đa ~60% số tua trung bình của nhóm)
-    const getNhungTargetCap = (pool) => {
-      const peers = pool.filter(s => !isDdNhung(s));
-      if (!peers.length) return 99;
-      const peerTotal = peers.reduce((sum, s) => sum + (dutyCount[s.id] || 0), 0);
-      const avgPeer = peerTotal / peers.length;
-      return Math.max(1, Math.floor(avgPeer * 0.65));
+    const getInternalFairnessPenalty = (st, pool, isWeekend) => {
+      if (!st) return 0;
+      const nm = String(st.name || "").trim().toLowerCase();
+      if (nm === "điều dưỡng nhung" && isNurseOrMidwifeTitle(st.title)) {
+        const peers = pool.filter(p => isNurseOrMidwifeTitle(p.title) && String(p.name || "").trim().toLowerCase() !== "điều dưỡng nhung");
+        if (peers.length > 0) {
+          const avgPeer = peers.reduce((acc, p) => acc + (dutyCount[p.id] || 0), 0) / peers.length;
+          const nhungCnt = dutyCount[st.id] || 0;
+          if (nhungCnt >= Math.max(1, Math.floor(avgPeer))) return 2.2;
+          return 0.6;
+        }
+      }
+      return 0;
     };
 
-    // Khởi tạo con trỏ cuốn chiếu deterministic theo ngày epoch để mọi người dễ đoán chu kỳ
-    const [sy, sm] = state.selectedMonth.split("-").map(Number);
-    const monthEpoch = Math.floor(Date.UTC(sy, sm - 1, 1) / 86400000);
-    let leadCursor = ((monthEpoch % leadPool.length) + leadPool.length) % leadPool.length;
-    let nurseCursor = ((monthEpoch % nursePool.length) + nursePool.length) % nursePool.length;
-
-    const pickRollingCandidate = (pool, curEntry, dIdx, branchKey, excludeIds, cursorRefName) => {
+    const pickFairCandidate = (pool, curEntry, dIdx, isWeekend, slotKind, excludeIds) => {
       const exSet = new Set(excludeIds.filter(Boolean));
       const prevIso = addDaysISO(dates[dIdx], -1);
       const prevEntry = state.schedule[prevIso] || {};
       const prevDutySet = new Set([prevEntry.main1, prevEntry.main2, prevEntry.dyt2].filter(Boolean));
 
-      const nhungCap = getNhungTargetCap(pool);
+      let candidatePool = pool;
+      if (isWeekend && slotKind === "main1") {
+        const doctorsOnly = pool.filter(s => s.title === "Bác sĩ" && !exSet.has(s.id) && !prevDutySet.has(s.id) && !isStaffBusyOrLeave(curEntry, s.id));
+        if (doctorsOnly.length > 0) {
+          candidatePool = doctorsOnly;
+        }
+      }
 
-      const isEligible = (s, strictNhung, strictBranch) => {
+      const available = candidatePool.filter(s => {
         if (exSet.has(s.id)) return false;
         if (prevDutySet.has(s.id)) return false;
         if (isStaffBusyOrLeave(curEntry, s.id)) return false;
-        if (strictNhung && isDdNhung(s) && (dutyCount[s.id] || 0) >= nhungCap) return false;
-        if (strictBranch && lastDutyBranch[s.id] === branchKey) return false;
         return true;
-      };
-
-      const orderFromCursor = (arr, startIdx) => {
-        const res = [];
-        for (let i = 0; i < arr.length; i++) {
-          res.push(arr[(startIdx + i) % arr.length]);
-        }
-        return res;
-      };
-
-      const startCursor = cursorRefName === "lead" ? leadCursor : nurseCursor;
-      let candidates = orderFromCursor(pool, startCursor).filter(s => isEligible(s, true, true));
-      if (!candidates.length) candidates = orderFromCursor(pool, startCursor).filter(s => isEligible(s, true, false));
-      if (!candidates.length) candidates = orderFromCursor(pool, startCursor).filter(s => isEligible(s, false, true));
-      if (!candidates.length) candidates = orderFromCursor(pool, startCursor).filter(s => isEligible(s, false, false));
-      if (!candidates.length) return null;
-
-      candidates.sort((a, b) => {
-        // 1. Ưu tiên tổng số tua ít nhất để công bằng
-        const diffCnt = (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0);
-        if (diffCnt !== 0) return diffCnt;
-        // 2. Cân bằng số tua giữa Điểm chính và ĐYT 2
-        if (branchKey === "main") {
-          const diffBr = (mainCount[a.id] || 0) - (mainCount[b.id] || 0);
-          if (diffBr !== 0) return diffBr;
-        } else {
-          const diffBr = (dyt2Count[a.id] || 0) - (dyt2Count[b.id] || 0);
-          if (diffBr !== 0) return diffBr;
-        }
-        // 3. Giữ thứ tự cuốn chiếu theo con trỏ
-        const idxA = pool.findIndex(x => x.id === a.id);
-        const idxB = pool.findIndex(x => x.id === b.id);
-        const distA = (idxA - startCursor + pool.length) % pool.length;
-        const distB = (idxB - startCursor + pool.length) % pool.length;
-        return distA - distB;
       });
+      const source = available.length > 0 ? available : pool.filter(s => !exSet.has(s.id));
+      if (!source.length) return null;
 
-      const chosen = candidates[0];
-      const chosenIdx = pool.findIndex(x => x.id === chosen.id);
-      if (cursorRefName === "lead") {
-        leadCursor = (chosenIdx + 1) % pool.length;
-      } else {
-        nurseCursor = (chosenIdx + 1) % pool.length;
-      }
-      return chosen;
+      source.sort((a, b) => {
+        // 1. Ưu tiên tổng số tua ít nhất trong tháng (kèm hệ số luân phiên nội bộ ẩn)
+        const scoreA = (dutyCount[a.id] || 0) + getInternalFairnessPenalty(a, pool, isWeekend);
+        const scoreB = (dutyCount[b.id] || 0) + getInternalFairnessPenalty(b, pool, isWeekend);
+        const diffTotal = scoreA - scoreB;
+        if (Math.abs(diffTotal) > 0.05) return diffTotal;
+        // 2. Nếu là cuối tuần, ưu tiên người ít trực T7/CN nhất
+        if (isWeekend) {
+          const diffWknd = (wkndCount[a.id] || 0) - (wkndCount[b.id] || 0);
+          if (diffWknd !== 0) return diffWknd;
+        }
+        // 3. Cân bằng luân phiên giữa Điểm chính và ĐYT 2
+        if (slotKind === "main2") {
+          const diffMain = (mainCount[a.id] || 0) - (mainCount[b.id] || 0);
+          if (diffMain !== 0) return diffMain;
+        } else if (slotKind === "dyt2") {
+          const diffDyt2 = (dyt2Count[a.id] || 0) - (dyt2Count[b.id] || 0);
+          if (diffDyt2 !== 0) return diffDyt2;
+        }
+        // 4. Ưu tiên người nghỉ lâu nhất kể từ tua trước
+        const diffGap = (lastDutyIdx[a.id] ?? -99) - (lastDutyIdx[b.id] ?? -99);
+        if (diffGap !== 0) return diffGap;
+        return a.name.localeCompare(b.name, "vi");
+      });
+      return source[0];
     };
 
-    // 1. Xếp cuốn chiếu 2 nhóm chức danh (bỏ qua quy tắc ưu tiên cuối tuần của Bs Nuôi, Bs An)
+    // 1. Xếp linh động, công bằng, luân phiên 2 trụ sở
     dates.forEach((iso, dIdx) => {
+      const dow = getDayOfWeekInfo(iso);
       const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
       if (!Array.isArray(cur.tasks)) cur.tasks = [];
 
       if (!onlyEmpty || !cur.main1) {
-        const pickedLead = pickRollingCandidate(leadPool, cur, dIdx, "main", [cur.main2, cur.dyt2], "lead");
+        const pickedLead = pickFairCandidate(leadPool, cur, dIdx, dow.isWeekend, "main1", [cur.main2, cur.dyt2]);
         if (pickedLead) {
           cur.main1 = pickedLead.id;
           dutyCount[pickedLead.id]++;
           mainCount[pickedLead.id]++;
-          lastDutyBranch[pickedLead.id] = "main";
-          lastDutyDayIdx[pickedLead.id] = dIdx;
+          if (dow.isWeekend) wkndCount[pickedLead.id]++;
+          lastDutyIdx[pickedLead.id] = dIdx;
         }
       }
 
       if (!onlyEmpty || !cur.main2) {
-        const pickedMainNurse = pickRollingCandidate(nursePool, cur, dIdx, "main", [cur.main1, cur.dyt2], "nurse");
+        const pickedMainNurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "main2", [cur.main1, cur.dyt2]);
         if (pickedMainNurse) {
           cur.main2 = pickedMainNurse.id;
           dutyCount[pickedMainNurse.id]++;
           mainCount[pickedMainNurse.id]++;
-          lastDutyBranch[pickedMainNurse.id] = "main";
-          lastDutyDayIdx[pickedMainNurse.id] = dIdx;
+          if (dow.isWeekend) wkndCount[pickedMainNurse.id]++;
+          lastDutyIdx[pickedMainNurse.id] = dIdx;
         }
       }
 
       if (!onlyEmpty || !cur.dyt2) {
-        const pickedDyt2Nurse = pickRollingCandidate(nursePool, cur, dIdx, "dyt2", [cur.main1, cur.main2], "nurse");
+        const pickedDyt2Nurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "dyt2", [cur.main1, cur.main2]);
         if (pickedDyt2Nurse) {
           cur.dyt2 = pickedDyt2Nurse.id;
           dutyCount[pickedDyt2Nurse.id]++;
           dyt2Count[pickedDyt2Nurse.id]++;
-          lastDutyBranch[pickedDyt2Nurse.id] = "dyt2";
-          lastDutyDayIdx[pickedDyt2Nurse.id] = dIdx;
+          if (dow.isWeekend) wkndCount[pickedDyt2Nurse.id]++;
+          lastDutyIdx[pickedDyt2Nurse.id] = dIdx;
         }
       }
 
       state.schedule[iso] = cur;
     });
 
-    // 2. Lịch HC ĐYT 2 cuốn chiếu (các ngày T2-T6, trừ Lễ/Tết)
+    // 2. Điểm chính không còn "Hỗ trợ tua trực".
+    //    Điểm Y tế 2 được luân phiên, phân công nhân sự làm việc hành chính các ngày T2–T6 (trừ Lễ/Tết):
+    //    - Bắt buộc 1 Bác sĩ (chỉ xếp Bác sĩ Nuôi hoặc Bác sĩ An, luân phiên công bằng)
+    //    - Bắt buộc 1 Điều dưỡng/Hộ sinh (chọn trong nursePool - đã loại trừ Quyền Giám đốc Bình, luân phiên công bằng)
     const bsNuoi = findStaffByExactName("Bác sĩ Nuôi");
     const bsAn = findStaffByExactName("Bác sĩ An");
-    const dyt2AdminDocPool = [bsNuoi, bsAn].filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    const dyt2AdminDocPool = [bsNuoi, bsAn].filter(Boolean);
 
-    let hcDocCursor = ((monthEpoch % Math.max(1, dyt2AdminDocPool.length)) + Math.max(1, dyt2AdminDocPool.length)) % Math.max(1, dyt2AdminDocPool.length);
-    let hcNurseCursor = ((monthEpoch % nursePool.length) + nursePool.length) % nursePool.length;
     const dyt2AdminDocCount = {};
     dyt2AdminDocPool.forEach(s => { dyt2AdminDocCount[s.id] = 0; });
     const dyt2AdminNurseCount = {};
     nursePool.forEach(s => { dyt2AdminNurseCount[s.id] = 0; });
 
-    dates.forEach((iso) => {
+    if (onlyEmpty) {
+      dates.forEach(iso => {
+        const e = state.schedule[iso];
+        if (!e || !Array.isArray(e.tasks)) return;
+        e.tasks.forEach(t => {
+          if (t && t.workLocation === "Điểm Y tế 2" && String(t.type || "").toLowerCase().includes("hành chính")) {
+            if (dyt2AdminDocCount[t.staffId] !== undefined) dyt2AdminDocCount[t.staffId]++;
+            if (dyt2AdminNurseCount[t.staffId] !== undefined) dyt2AdminNurseCount[t.staffId]++;
+          }
+        });
+      });
+    }
+
+    dates.forEach((iso, dIdx) => {
+      const dowInfo = getDayOfWeekInfo(iso);
+      const isAdminWeekday = dowInfo.dow >= 1 && dowInfo.dow <= 5 && !getHolidayInfo(iso).isHoliday;
+      const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
+      if (!Array.isArray(cur.tasks)) cur.tasks = [];
+
+      // Xoá "Hỗ trợ tua trực" cũ nếu xếp lại toàn bộ tháng
+      if (!onlyEmpty) {
+        cur.tasks = cur.tasks.filter(t => {
+          const tpLow = String(t.type || "").toLowerCase();
+          if (tpLow.includes("hỗ trợ tua trực")) return false;
+          if (t.workLocation === "Điểm Y tế 2" && tpLow.includes("hành chính") && String(t.id || "").startsWith("t_dyt2_hc_")) return false;
+          return true;
+        });
+      }
+
+      if (!isAdminWeekday) {
+        state.schedule[iso] = cur;
+        return;
+      }
+
+      const prevIso = addDaysISO(iso, -1);
+      const prevEntry = state.schedule[prevIso] || {};
+      const prevDutySet = new Set([prevEntry.main1, prevEntry.main2, prevEntry.dyt2].filter(Boolean));
+      const todayDutySet = new Set([cur.main1, cur.main2, cur.dyt2].filter(Boolean));
+
+      // 2a. Xếp 1 Bác sĩ (Bác sĩ Nuôi hoặc Bác sĩ An) làm hành chính tại Điểm Y tế 2
+      const alreadyHasDyt2Doc = cur.tasks.some(t =>
+        dyt2AdminDocPool.some(d => d.id === t.staffId) &&
+        t.workLocation === "Điểm Y tế 2" &&
+        String(t.type || "").toLowerCase().includes("hành chính")
+      );
+      if ((!onlyEmpty || !alreadyHasDyt2Doc) && dyt2AdminDocPool.length > 0) {
+        const freeDocs = dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !prevDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const docCandidates = freeDocs.length > 0 ? freeDocs : dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const finalDocPool = docCandidates.length > 0 ? docCandidates : dyt2AdminDocPool;
+        finalDocPool.sort((a, b) => {
+          const diff = (dyt2AdminDocCount[a.id] || 0) - (dyt2AdminDocCount[b.id] || 0);
+          if (diff !== 0) return diff;
+          return a.name.localeCompare(b.name, "vi");
+        });
+        const pickedDoc = finalDocPool[0];
+        if (pickedDoc) {
+          cur.hcDyt2Doc = pickedDoc.id;
+          cur.tasks.push({
+            id: "t_dyt2_hc_doc_" + iso + "_" + pickedDoc.id,
+            staffId: pickedDoc.id,
+            session: "Cả ngày",
+            type: "HC ĐYT 2",
+            workLocation: "Điểm Y tế 2",
+            note: "Hành chính Điểm Y tế 2"
+          });
+          dyt2AdminDocCount[pickedDoc.id] = (dyt2AdminDocCount[pickedDoc.id] || 0) + 1;
+        }
+      }
+
+      // 2b. Xếp 1 Điều dưỡng/Hộ sinh (trong nursePool - trừ Q.GĐ Bình) làm hành chính tại Điểm Y tế 2
+      const alreadyHasDyt2Nurse = cur.tasks.some(t =>
+        nursePool.some(n => n.id === t.staffId) &&
+        t.workLocation === "Điểm Y tế 2" &&
+        String(t.type || "").toLowerCase().includes("hành chính")
+      );
+      if ((!onlyEmpty || !alreadyHasDyt2Nurse) && nursePool.length > 0) {
+        const freeNurses = nursePool.filter(n => !todayDutySet.has(n.id) && !prevDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
+        const nurseCandidates = freeNurses.length > 0 ? freeNurses : nursePool.filter(n => !todayDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
+        const finalNursePool = nurseCandidates.length > 0 ? nurseCandidates : nursePool;
+        finalNursePool.sort((a, b) => {
+          const diffHc = (dyt2AdminNurseCount[a.id] || 0) - (dyt2AdminNurseCount[b.id] || 0);
+          if (diffHc !== 0) return diffHc;
+          const diffTotal = (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0);
+          if (diffTotal !== 0) return diffTotal;
+          return a.name.localeCompare(b.name, "vi");
+        });
+        const pickedNurse = finalNursePool[0];
+        if (pickedNurse) {
+          cur.hcDyt2Nurse = pickedNurse.id;
+          cur.tasks.push({
+            id: "t_dyt2_hc_nur_" + iso + "_" + pickedNurse.id,
+            staffId: pickedNurse.id,
+            session: "Cả ngày",
+            type: "HC ĐYT 2",
+            workLocation: "Điểm Y tế 2",
+            note: "Hành chính Điểm Y tế 2"
+          });
+          dyt2AdminNurseCount[pickedNurse.id] = (dyt2AdminNurseCount[pickedNurse.id] || 0) + 1;
+        }
+      }
+
+      state.schedule[iso] = cur;
+    });
+
+    const conflictDays = [];
+    dates.forEach(iso => {
+      const w = evaluateDayWarnings(iso);
+      if (w.length > 0) {
+        conflictDays.push(`${formatVNDate(iso)}: ${w.join("; ")}`);
+      }
+    });
+
+    const finishAutoGen = () => {
+      dispatchEmailChangeNotification(
+        "Xếp lịch tự động tháng",
+        `${onlyEmpty ? "Điền ô trống" : "Tự động xếp lịch linh động"} tháng ${formatVNMonthYear(state.selectedMonth)}`,
+        `Đã xếp tua trực linh động, cân bằng và công bằng giữa toàn bộ nhân sự Tham gia trực (${dates.length} ngày).`,
+        dates
+      );
+      saveState();
+      renderAll();
+    };
+
+    if (conflictDays.length > 0) {
+      requestAdminConflictConfirmation({
+        modalTitle: `Cảnh Báo Khi Xếp Lịch Tháng ${formatVNMonthYear(state.selectedMonth)}`,
+        conflictMessages: conflictDays.slice(0, 12),
+        summaryHtml: `Tổng cộng có <b>${conflictDays.length}</b> ngày xuất hiện cảnh báo/xung đột quy tắc.`,
+        keepOldLabel: "Giữ nguyên lịch cũ",
+        applyAnywayLabel: "Vẫn giữ lịch vừa xếp",
+        onKeepOld: () => {
+          loadState();
+          renderAll();
+        },
+        onApplyAnyway: finishAutoGen
+      });
+      return;
+    }
+
+    finishAutoGen();
+  }
+
+  function getSelectedAdminWeekDates() {
+    const inp = document.getElementById("adminWeekAnchorInput");
+    const fallback = getTodayISO().startsWith(state.selectedMonth)
+      ? getTodayISO()
+      : `${state.selectedMonth}-01`;
+    const anchor = (inp && /^\d{4}-\d{2}-\d{2}$/.test(inp.value)) ? inp.value : fallback;
+    return getMondayToSundayDates(anchor);
+  }
+
+  function syncAdminWeekAnchorUI(forceToSelectedMonth = false) {
+    const inp = document.getElementById("adminWeekAnchorInput");
+    const badge = document.getElementById("adminWeekRangeBadge");
+    if (!inp) return;
+    if (forceToSelectedMonth || !/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) {
+      const defIso = getTodayISO().startsWith(state.selectedMonth)
+        ? getTodayISO()
+        : `${state.selectedMonth}-01`;
+      inp.value = getMondayToSundayDates(defIso)[0];
+    }
+    const wDates = getMondayToSundayDates(inp.value);
+    if (badge) {
+      badge.textContent = `T2 ${formatVNDate(wDates[0])} – CN ${formatVNDate(wDates[6])}`;
+    }
+    syncAllVNDateInputs();
+  }
+
+  function autoGenerateScheduleForDates(dates, onlyEmpty, labelPrefix) {
+    if (!Array.isArray(dates) || !dates.length) return;
+
+    const findStaffByExactName = (nm) => {
+      const target = String(nm || "").trim().toLowerCase();
+      return state.staff.find(s => String(s.name || "").trim().toLowerCase() === target) || null;
+    };
+
+    const eligibleAll = state.staff.filter(s => !s.isAdminOnly);
+    const leadPool = eligibleAll.filter(s => isClinicalLeadTitle(s.title));
+    const nursePool = eligibleAll.filter(s => isNurseOrMidwifeTitle(s.title));
+
+    if (leadPool.length === 0 || nursePool.length < 2) {
+      showModal(
+        "Thiếu nhân sự trực",
+        "<p>Cần ít nhất 1 Bác sĩ/Y sĩ và 2 Điều dưỡng/Hộ sinh có chế độ <b>Tham gia trực</b> để tự động xếp lịch linh động.</p>"
+      );
+      return;
+    }
+
+    const prevSnapshots = {};
+    dates.forEach(iso => { prevSnapshots[iso] = snapshotDay(iso); });
+
+    const dutyCount = {};
+    const mainCount = {};
+    const dyt2Count = {};
+    const wkndCount = {};
+    const lastDutyIdx = {};
+    eligibleAll.forEach(s => {
+      dutyCount[s.id] = 0;
+      mainCount[s.id] = 0;
+      dyt2Count[s.id] = 0;
+      wkndCount[s.id] = 0;
+      lastDutyIdx[s.id] = -99;
+    });
+
+    const firstDayPrevIso = addDaysISO(dates[0], -1);
+    const firstDayPrevEntry = state.schedule[firstDayPrevIso] || {};
+    [firstDayPrevEntry.main1, firstDayPrevEntry.main2, firstDayPrevEntry.dyt2].filter(Boolean).forEach(id => {
+      if (lastDutyIdx[id] !== undefined) lastDutyIdx[id] = -1;
+    });
+
+    const monthYm = dates[0].slice(0, 7);
+    const monthDates = getMonthDates(monthYm);
+    monthDates.forEach(iso => {
+      if (dates.includes(iso)) return;
+      const e = state.schedule[iso];
+      if (!e) return;
+      const dow = getDayOfWeekInfo(iso);
+      [e.main1, e.main2].filter(Boolean).forEach(id => {
+        if (dutyCount[id] !== undefined) {
+          dutyCount[id]++;
+          mainCount[id]++;
+          if (dow.isWeekend) wkndCount[id]++;
+        }
+      });
+      if (e.dyt2 && dutyCount[e.dyt2] !== undefined) {
+        dutyCount[e.dyt2]++;
+        dyt2Count[e.dyt2]++;
+        if (dow.isWeekend) wkndCount[e.dyt2]++;
+      }
+    });
+
+    if (onlyEmpty) {
+      dates.forEach((iso, dIdx) => {
+        const e = state.schedule[iso];
+        if (!e) return;
+        const dow = getDayOfWeekInfo(iso);
+        [e.main1, e.main2].filter(Boolean).forEach(id => {
+          if (dutyCount[id] !== undefined) {
+            dutyCount[id]++;
+            mainCount[id]++;
+            if (dow.isWeekend) wkndCount[id]++;
+            lastDutyIdx[id] = dIdx;
+          }
+        });
+        if (e.dyt2 && dutyCount[e.dyt2] !== undefined) {
+          dutyCount[e.dyt2]++;
+          dyt2Count[e.dyt2]++;
+          if (dow.isWeekend) wkndCount[e.dyt2]++;
+          lastDutyIdx[e.dyt2] = dIdx;
+        }
+      });
+    }
+
+    const isStaffBusyOrLeave = (curEntry, stId) => {
+      const tasks = Array.isArray(curEntry.tasks) ? curEntry.tasks : [];
+      return tasks.some(t => {
+        if (!t || t.staffId !== stId) return false;
+        const tp = String(t.type || "").toLowerCase();
+        return tp.includes("nghỉ") || tp.includes("vắng") || tp.includes("tập huấn") || tp.includes("học") || tp.includes("họp") || t.workLocation === "Không có mặt tại đơn vị";
+      });
+    };
+
+    const getInternalFairnessPenalty = (st, pool, isWeekend) => {
+      if (!st) return 0;
+      const nm = String(st.name || "").trim().toLowerCase();
+      if (nm === "điều dưỡng nhung" && isNurseOrMidwifeTitle(st.title)) {
+        const peers = pool.filter(p => isNurseOrMidwifeTitle(p.title) && String(p.name || "").trim().toLowerCase() !== "điều dưỡng nhung");
+        if (peers.length > 0) {
+          const avgPeer = peers.reduce((acc, p) => acc + (dutyCount[p.id] || 0), 0) / peers.length;
+          const nhungCnt = dutyCount[st.id] || 0;
+          if (nhungCnt >= Math.max(1, Math.floor(avgPeer))) return 2.2;
+          return 0.6;
+        }
+      }
+      return 0;
+    };
+
+    const pickFairCandidate = (pool, curEntry, dIdx, isWeekend, slotKind, excludeIds) => {
+      const exSet = new Set(excludeIds.filter(Boolean));
+      const prevIso = addDaysISO(dates[dIdx], -1);
+      const prevEntry = state.schedule[prevIso] || {};
+      const prevDutySet = new Set([prevEntry.main1, prevEntry.main2, prevEntry.dyt2].filter(Boolean));
+
+      let candidatePool = pool;
+      if (isWeekend && slotKind === "main1") {
+        const doctorsOnly = pool.filter(s => s.title === "Bác sĩ" && !exSet.has(s.id) && !prevDutySet.has(s.id) && !isStaffBusyOrLeave(curEntry, s.id));
+        if (doctorsOnly.length > 0) {
+          candidatePool = doctorsOnly;
+        }
+      }
+
+      const available = candidatePool.filter(s => {
+        if (exSet.has(s.id)) return false;
+        if (prevDutySet.has(s.id)) return false;
+        if (isStaffBusyOrLeave(curEntry, s.id)) return false;
+        return true;
+      });
+      const source = available.length > 0 ? available : pool.filter(s => !exSet.has(s.id));
+      if (!source.length) return null;
+
+      source.sort((a, b) => {
+        const scoreA = (dutyCount[a.id] || 0) + getInternalFairnessPenalty(a, pool, isWeekend);
+        const scoreB = (dutyCount[b.id] || 0) + getInternalFairnessPenalty(b, pool, isWeekend);
+        const diffTotal = scoreA - scoreB;
+        if (Math.abs(diffTotal) > 0.05) return diffTotal;
+        if (isWeekend) {
+          const diffWknd = (wkndCount[a.id] || 0) - (wkndCount[b.id] || 0);
+          if (diffWknd !== 0) return diffWknd;
+        }
+        if (slotKind === "main2") {
+          const diffMain = (mainCount[a.id] || 0) - (mainCount[b.id] || 0);
+          if (diffMain !== 0) return diffMain;
+        } else if (slotKind === "dyt2") {
+          const diffDyt2 = (dyt2Count[a.id] || 0) - (dyt2Count[b.id] || 0);
+          if (diffDyt2 !== 0) return diffDyt2;
+        }
+        const diffGap = (lastDutyIdx[a.id] ?? -99) - (lastDutyIdx[b.id] ?? -99);
+        if (diffGap !== 0) return diffGap;
+        return a.name.localeCompare(b.name, "vi");
+      });
+      return source[0];
+    };
+
+    dates.forEach((iso, dIdx) => {
+      const dow = getDayOfWeekInfo(iso);
+      const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
+      if (!Array.isArray(cur.tasks)) cur.tasks = [];
+
+      if (!onlyEmpty || !cur.main1) {
+        const pickedLead = pickFairCandidate(leadPool, cur, dIdx, dow.isWeekend, "main1", [cur.main2, cur.dyt2]);
+        if (pickedLead) {
+          cur.main1 = pickedLead.id;
+          dutyCount[pickedLead.id]++;
+          mainCount[pickedLead.id]++;
+          if (dow.isWeekend) wkndCount[pickedLead.id]++;
+          lastDutyIdx[pickedLead.id] = dIdx;
+        }
+      }
+
+      if (!onlyEmpty || !cur.main2) {
+        const pickedMainNurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "main2", [cur.main1, cur.dyt2]);
+        if (pickedMainNurse) {
+          cur.main2 = pickedMainNurse.id;
+          dutyCount[pickedMainNurse.id]++;
+          mainCount[pickedMainNurse.id]++;
+          if (dow.isWeekend) wkndCount[pickedMainNurse.id]++;
+          lastDutyIdx[pickedMainNurse.id] = dIdx;
+        }
+      }
+
+      if (!onlyEmpty || !cur.dyt2) {
+        const pickedDyt2Nurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "dyt2", [cur.main1, cur.main2]);
+        if (pickedDyt2Nurse) {
+          cur.dyt2 = pickedDyt2Nurse.id;
+          dutyCount[pickedDyt2Nurse.id]++;
+          dyt2Count[pickedDyt2Nurse.id]++;
+          if (dow.isWeekend) wkndCount[pickedDyt2Nurse.id]++;
+          lastDutyIdx[pickedDyt2Nurse.id] = dIdx;
+        }
+      }
+
+      state.schedule[iso] = cur;
+    });
+
+    const bsNuoi = findStaffByExactName("Bác sĩ Nuôi");
+    const bsAn = findStaffByExactName("Bác sĩ An");
+    const dyt2AdminDocPool = [bsNuoi, bsAn].filter(Boolean);
+
+    const dyt2AdminDocCount = {};
+    dyt2AdminDocPool.forEach(s => { dyt2AdminDocCount[s.id] = 0; });
+    const dyt2AdminNurseCount = {};
+    nursePool.forEach(s => { dyt2AdminNurseCount[s.id] = 0; });
+
+    dates.forEach(iso => {
       const dowInfo = getDayOfWeekInfo(iso);
       const isAdminWeekday = dowInfo.dow >= 1 && dowInfo.dow <= 5 && !getHolidayInfo(iso).isHoliday;
       const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
@@ -4943,14 +5324,14 @@ const DEFAULT_STAFF = [
         String(t.type || "").toLowerCase().includes("hành chính")
       );
       if ((!onlyEmpty || !alreadyHasDyt2Doc) && dyt2AdminDocPool.length > 0) {
-        const orderedDocs = [];
-        for (let i = 0; i < dyt2AdminDocPool.length; i++) {
-          orderedDocs.push(dyt2AdminDocPool[(hcDocCursor + i) % dyt2AdminDocPool.length]);
-        }
-        const freeDocs = orderedDocs.filter(d => !todayDutySet.has(d.id) && !prevDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
-        const docCandidates = freeDocs.length > 0 ? freeDocs : orderedDocs.filter(d => !todayDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
-        const finalDocPool = docCandidates.length > 0 ? docCandidates : orderedDocs;
-        finalDocPool.sort((a, b) => (dyt2AdminDocCount[a.id] || 0) - (dyt2AdminDocCount[b.id] || 0));
+        const freeDocs = dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !prevDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const docCandidates = freeDocs.length > 0 ? freeDocs : dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const finalDocPool = docCandidates.length > 0 ? docCandidates : dyt2AdminDocPool;
+        finalDocPool.sort((a, b) => {
+          const diff = (dyt2AdminDocCount[a.id] || 0) - (dyt2AdminDocCount[b.id] || 0);
+          if (diff !== 0) return diff;
+          return a.name.localeCompare(b.name, "vi");
+        });
         const pickedDoc = finalDocPool[0];
         if (pickedDoc) {
           cur.hcDyt2Doc = pickedDoc.id;
@@ -4963,7 +5344,6 @@ const DEFAULT_STAFF = [
             note: "Hành chính Điểm Y tế 2"
           });
           dyt2AdminDocCount[pickedDoc.id] = (dyt2AdminDocCount[pickedDoc.id] || 0) + 1;
-          hcDocCursor = (dyt2AdminDocPool.findIndex(x => x.id === pickedDoc.id) + 1) % dyt2AdminDocPool.length;
         }
       }
 
@@ -4973,17 +5353,15 @@ const DEFAULT_STAFF = [
         String(t.type || "").toLowerCase().includes("hành chính")
       );
       if ((!onlyEmpty || !alreadyHasDyt2Nurse) && nursePool.length > 0) {
-        const orderedNurses = [];
-        for (let i = 0; i < nursePool.length; i++) {
-          orderedNurses.push(nursePool[(hcNurseCursor + i) % nursePool.length]);
-        }
-        const freeNurses = orderedNurses.filter(n => !todayDutySet.has(n.id) && !prevDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
-        const nurseCandidates = freeNurses.length > 0 ? freeNurses : orderedNurses.filter(n => !todayDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
-        const finalNursePool = nurseCandidates.length > 0 ? nurseCandidates : orderedNurses;
+        const freeNurses = nursePool.filter(n => !todayDutySet.has(n.id) && !prevDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
+        const nurseCandidates = freeNurses.length > 0 ? freeNurses : nursePool.filter(n => !todayDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
+        const finalNursePool = nurseCandidates.length > 0 ? nurseCandidates : nursePool;
         finalNursePool.sort((a, b) => {
           const diffHc = (dyt2AdminNurseCount[a.id] || 0) - (dyt2AdminNurseCount[b.id] || 0);
           if (diffHc !== 0) return diffHc;
-          return (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0);
+          const diffTotal = (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0);
+          if (diffTotal !== 0) return diffTotal;
+          return a.name.localeCompare(b.name, "vi");
         });
         const pickedNurse = finalNursePool[0];
         if (pickedNurse) {
@@ -4997,7 +5375,6 @@ const DEFAULT_STAFF = [
             note: "Hành chính Điểm Y tế 2"
           });
           dyt2AdminNurseCount[pickedNurse.id] = (dyt2AdminNurseCount[pickedNurse.id] || 0) + 1;
-          hcNurseCursor = (nursePool.findIndex(x => x.id === pickedNurse.id) + 1) % nursePool.length;
         }
       }
 
@@ -5012,11 +5389,12 @@ const DEFAULT_STAFF = [
       }
     });
 
+    const rangeLabel = `${formatVNDate(dates[0])} – ${formatVNDate(dates[dates.length - 1])}`;
     const finishAutoGen = () => {
       dispatchEmailChangeNotification(
-        "Xếp lịch tự động tháng",
-        `${onlyEmpty ? "Điền ô trống" : "Tự động xếp lịch cuốn chiếu"} tháng ${formatVNMonthYear(state.selectedMonth)}`,
-        `Đã xếp tua trực cuốn chiếu 2 nhóm chức danh, cân bằng 2 trụ sở và HC ĐYT 2 (${dates.length} ngày).`,
+        "Xếp lịch tự động tuần",
+        `${labelPrefix || (onlyEmpty ? "Điền ô trống tuần" : "Tự động xếp lịch tuần")} (${rangeLabel})`,
+        `Đã xếp tua trực linh động, cân bằng và công bằng từ Thứ 2 đến Chủ nhật (${dates.length} ngày).`,
         dates
       );
       saveState();
@@ -5025,13 +5403,20 @@ const DEFAULT_STAFF = [
 
     if (conflictDays.length > 0) {
       requestAdminConflictConfirmation({
-        modalTitle: `Cảnh Báo Khi Xếp Lịch Tháng ${formatVNMonthYear(state.selectedMonth)}`,
+        modalTitle: `Cảnh Báo Khi Xếp Lịch Tuần (${rangeLabel})`,
         conflictMessages: conflictDays.slice(0, 12),
-        summaryHtml: `Tổng cộng có <b>${conflictDays.length}</b> ngày xuất hiện cảnh báo/xung đột quy tắc.`,
+        summaryHtml: `Tổng cộng có <b>${conflictDays.length}</b> ngày trong tuần xuất hiện cảnh báo/xung đột quy tắc.`,
         keepOldLabel: "Giữ nguyên lịch cũ",
         applyAnywayLabel: "Vẫn giữ lịch vừa xếp",
         onKeepOld: () => {
-          loadState();
+          dates.forEach(iso => {
+            const snap = prevSnapshots[iso];
+            if (!snap || (!snap.main1 && !snap.main2 && !snap.dyt2 && (!snap.tasks || !snap.tasks.length))) {
+              delete state.schedule[iso];
+            } else {
+              state.schedule[iso] = snap;
+            }
+          });
           renderAll();
         },
         onApplyAnyway: finishAutoGen
@@ -6654,6 +7039,7 @@ function formatTitleTitlePosExcel(st) {
     monthPicker.onchange = () => safeRun(() => {
       state.selectedMonth = monthPicker.value || getTodayISO().slice(0, 7);
       saveState(false);
+      syncAdminWeekAnchorUI(true);
       renderAll();
     });
 
