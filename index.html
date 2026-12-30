@@ -2475,11 +2475,15 @@ const DEFAULT_STAFF = [
 
     const prev2Entry = state.schedule[addDaysISO(iso, -2)] || {};
     const prev2DutyIds = [prev2Entry.main1, prev2Entry.main2, prev2Entry.dyt2].filter(Boolean);
+    const prev3Entry = state.schedule[addDaysISO(iso, -3)] || {};
+    const prev3DutyIds = [prev3Entry.main1, prev3Entry.main2, prev3Entry.dyt2].filter(Boolean);
     todayDuty.forEach(s => {
       if (s.isAdminOnly) warnings.push(`${s.name} thuộc chế độ Hành chính`);
       if (prevDutyIds.includes(s.id)) warnings.push(`${s.name} vi phạm ra trực liền kề`);
-      else if (isNurseOrMidwifeTitle(s.title) && prev2DutyIds.includes(s.id)) {
+      else if (prev2DutyIds.includes(s.id)) {
         warnings.push(`${s.name} trực 24/24 quá gần lần trước (cách 1 ngày)`);
+      } else if (isClinicalLeadTitle(s.title) && prev3DutyIds.includes(s.id)) {
+        warnings.push(`${s.name} (BS/YS) trực 24/24 quá gần lần trước (cách 2 ngày)`);
       }
     });
 
@@ -4757,6 +4761,44 @@ const DEFAULT_STAFF = [
     });
   };
 
+
+  function buildRollingDutyQueue(pool, groupSize, startOffset = 0) {
+    const list = Array.isArray(pool) ? [...pool] : [];
+    if (!list.length) return [];
+    const n = list.length;
+    const shift = ((startOffset % n) + n) % n;
+    const rotated = list.slice(shift).concat(list.slice(0, shift));
+    const units = [];
+    if (groupSize <= 1) {
+      rotated.forEach(s => units.push([s]));
+      return units;
+    }
+    for (let i = 0; i < n; i += groupSize) {
+      const chunk = rotated.slice(i, i + groupSize);
+      if (chunk.length === groupSize) {
+        units.push(chunk);
+      } else if (chunk.length > 0) {
+        // Nếu lẻ nhân sự, ghép cuốn chiếu với đầu danh sách để đủ cặp
+        const needed = groupSize - chunk.length;
+        const wrapChunk = chunk.concat(rotated.slice(0, needed));
+        units.push(wrapChunk);
+      }
+    }
+    return units;
+  }
+
+  function getLastBranchForStaffBeforeISO(staffId, targetIso, scheduleMap) {
+    const keys = Object.keys(scheduleMap || {}).filter(k => k < targetIso).sort();
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const k = keys[i];
+      const e = scheduleMap[k];
+      if (!e) continue;
+      if (e.dyt2 === staffId) return "dyt2";
+      if (e.main1 === staffId || e.main2 === staffId) return "main";
+    }
+    return "";
+  }
+
   function autoGenerateSchedule(onlyEmpty) {
     const dates = getMonthDates(state.selectedMonth);
     if (!dates.length) return;
@@ -4898,13 +4940,40 @@ const DEFAULT_STAFF = [
     };
 
     // 1. Xếp linh động, công bằng, luân phiên 2 trụ sở
+    const leadRollingQueue = buildRollingDutyQueue(leadPool, 1, 0);
+    const nursePairsQueue = buildRollingDutyQueue(nursePool, 2, 0);
+    let leadCursor = 0;
+    let nursePairCursor = 0;
+
     dates.forEach((iso, dIdx) => {
       const dow = getDayOfWeekInfo(iso);
       const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
       if (!Array.isArray(cur.tasks)) cur.tasks = [];
 
+      const prevIso = addDaysISO(iso, -1);
+      const prevEntry = state.schedule[prevIso] || {};
+      const prevDutySet = new Set([prevEntry.main1, prevEntry.main2, prevEntry.dyt2].filter(Boolean));
+      const prev2Entry = state.schedule[addDaysISO(iso, -2)] || {};
+      const prev2DutySet = new Set([prev2Entry.main1, prev2Entry.main2, prev2Entry.dyt2].filter(Boolean));
+
       if (!onlyEmpty || !cur.main1) {
-        const pickedLead = pickFairCandidate(leadPool, cur, dIdx, dow.isWeekend, "main1", [cur.main2, cur.dyt2]);
+        let pickedLead = null;
+        if (leadRollingQueue.length > 0) {
+          for (let attempt = 0; attempt < leadRollingQueue.length; attempt++) {
+            const cand = leadRollingQueue[(leadCursor + attempt) % leadRollingQueue.length][0];
+            if (!cand) continue;
+            const gapOk = !prevDutySet.has(cand.id) && !prev2DutySet.has(cand.id) && !isStaffBusyOrLeave(cur, cand.id);
+            const wkndOk = !dow.isWeekend || cand.title === "Bác sĩ";
+            if (gapOk && wkndOk && cand.id !== cur.main2 && cand.id !== cur.dyt2) {
+              pickedLead = cand;
+              leadCursor = (leadCursor + attempt + 1) % leadRollingQueue.length;
+              break;
+            }
+          }
+        }
+        if (!pickedLead) {
+          pickedLead = pickFairCandidate(leadPool, cur, dIdx, dow.isWeekend, "main1", [cur.main2, cur.dyt2]);
+        }
         if (pickedLead) {
           cur.main1 = pickedLead.id;
           dutyCount[pickedLead.id]++;
@@ -4914,25 +4983,68 @@ const DEFAULT_STAFF = [
         }
       }
 
-      if (!onlyEmpty || !cur.main2) {
-        const pickedMainNurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "main2", [cur.main1, cur.dyt2]);
-        if (pickedMainNurse) {
-          cur.main2 = pickedMainNurse.id;
-          dutyCount[pickedMainNurse.id]++;
-          mainCount[pickedMainNurse.id]++;
-          if (dow.isWeekend) wkndCount[pickedMainNurse.id]++;
-          lastDutyIdx[pickedMainNurse.id] = dIdx;
+      const needMain2 = !onlyEmpty || !cur.main2;
+      const needDyt2 = !onlyEmpty || !cur.dyt2;
+      if (needMain2 || needDyt2) {
+        let pairA = null;
+        let pairB = null;
+        if (nursePairsQueue.length > 0) {
+          for (let attempt = 0; attempt < nursePairsQueue.length; attempt++) {
+            const pair = nursePairsQueue[(nursePairCursor + attempt) % nursePairsQueue.length];
+            if (!pair || pair.length < 2) continue;
+            const [nA, nB] = pair;
+            const okA = nA && nA.id !== cur.main1 && !prevDutySet.has(nA.id) && !prev2DutySet.has(nA.id) && !isStaffBusyOrLeave(cur, nA.id);
+            const okB = nB && nB.id !== cur.main1 && nB.id !== nA.id && !prevDutySet.has(nB.id) && !prev2DutySet.has(nB.id) && !isStaffBusyOrLeave(cur, nB.id);
+            if (okA && okB) {
+              pairA = nA;
+              pairB = nB;
+              nursePairCursor = (nursePairCursor + attempt + 1) % nursePairsQueue.length;
+              break;
+            }
+          }
         }
-      }
+        if (pairA && pairB) {
+          const lastBrA = getLastBranchForStaffBeforeISO(pairA.id, iso, state.schedule);
+          const lastBrB = getLastBranchForStaffBeforeISO(pairB.id, iso, state.schedule);
+          const swapToAlt = (lastBrA === "main" && lastBrB !== "main") || (lastBrB === "dyt2" && lastBrA !== "dyt2");
+          const mainNurse = swapToAlt ? pairB : pairA;
+          const dyt2Nurse = swapToAlt ? pairA : pairB;
 
-      if (!onlyEmpty || !cur.dyt2) {
-        const pickedDyt2Nurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "dyt2", [cur.main1, cur.main2]);
-        if (pickedDyt2Nurse) {
-          cur.dyt2 = pickedDyt2Nurse.id;
-          dutyCount[pickedDyt2Nurse.id]++;
-          dyt2Count[pickedDyt2Nurse.id]++;
-          if (dow.isWeekend) wkndCount[pickedDyt2Nurse.id]++;
-          lastDutyIdx[pickedDyt2Nurse.id] = dIdx;
+          if (needMain2) {
+            cur.main2 = mainNurse.id;
+            dutyCount[mainNurse.id]++;
+            mainCount[mainNurse.id]++;
+            if (dow.isWeekend) wkndCount[mainNurse.id]++;
+            lastDutyIdx[mainNurse.id] = dIdx;
+          }
+          if (needDyt2) {
+            cur.dyt2 = dyt2Nurse.id;
+            dutyCount[dyt2Nurse.id]++;
+            dyt2Count[dyt2Nurse.id]++;
+            if (dow.isWeekend) wkndCount[dyt2Nurse.id]++;
+            lastDutyIdx[dyt2Nurse.id] = dIdx;
+          }
+        } else {
+          if (needMain2) {
+            const pickedMainNurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "main2", [cur.main1, cur.dyt2]);
+            if (pickedMainNurse) {
+              cur.main2 = pickedMainNurse.id;
+              dutyCount[pickedMainNurse.id]++;
+              mainCount[pickedMainNurse.id]++;
+              if (dow.isWeekend) wkndCount[pickedMainNurse.id]++;
+              lastDutyIdx[pickedMainNurse.id] = dIdx;
+            }
+          }
+          if (needDyt2) {
+            const pickedDyt2Nurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "dyt2", [cur.main1, cur.main2]);
+            if (pickedDyt2Nurse) {
+              cur.dyt2 = pickedDyt2Nurse.id;
+              dutyCount[pickedDyt2Nurse.id]++;
+              dyt2Count[pickedDyt2Nurse.id]++;
+              if (dow.isWeekend) wkndCount[pickedDyt2Nurse.id]++;
+              lastDutyIdx[pickedDyt2Nurse.id] = dIdx;
+            }
+          }
         }
       }
 
@@ -5255,9 +5367,29 @@ const DEFAULT_STAFF = [
       const source = available.length > 0 ? available : pool.filter(s => !exSet.has(s.id));
       if (!source.length) return null;
 
+      const minGapRequired = 2; // Tránh 2 lần liền kề quá gần nhau (cách ít nhất 2 ngày)
+      const getGapPenalty = (stId) => {
+        const prevIdx = lastDutyIdx[stId];
+        if (prevIdx === undefined || prevIdx === -99) return 0;
+        const gap = dIdx - prevIdx - 1;
+        if (gap <= 0) return 100;
+        if (gap < minGapRequired) return (minGapRequired - gap) * 12;
+        return 0;
+      };
+      const getBranchAltPenalty = (stId) => {
+        const lastBr = getLastBranchForStaffBeforeISO(stId, dates[dIdx], state.schedule);
+        if (!lastBr) return 0;
+        if (slotKind === "dyt2" && lastBr === "dyt2") return 4.5;
+        if ((slotKind === "main1" || slotKind === "main2") && lastBr === "main") return 1.2;
+        return 0;
+      };
+      const poolOrderIndex = new Map(pool.map((p, idx) => [p.id, idx]));
       source.sort((a, b) => {
-        const scoreA = (dutyCount[a.id] || 0) + getInternalFairnessPenalty(a, pool, isWeekend);
-        const scoreB = (dutyCount[b.id] || 0) + getInternalFairnessPenalty(b, pool, isWeekend);
+        const gpA = getGapPenalty(a.id);
+        const gpB = getGapPenalty(b.id);
+        if (gpA !== gpB) return gpA - gpB;
+        const scoreA = (dutyCount[a.id] || 0) + getInternalFairnessPenalty(a, pool, isWeekend) + getBranchAltPenalty(a.id);
+        const scoreB = (dutyCount[b.id] || 0) + getInternalFairnessPenalty(b, pool, isWeekend) + getBranchAltPenalty(b.id);
         const diffTotal = scoreA - scoreB;
         if (Math.abs(diffTotal) > 0.05) return diffTotal;
         if (isWeekend) {
@@ -5273,18 +5405,45 @@ const DEFAULT_STAFF = [
         }
         const diffGap = (lastDutyIdx[a.id] ?? -99) - (lastDutyIdx[b.id] ?? -99);
         if (diffGap !== 0) return diffGap;
-        return a.name.localeCompare(b.name, "vi");
+        return (poolOrderIndex.get(a.id) ?? 999) - (poolOrderIndex.get(b.id) ?? 999);
       });
       return source[0];
     };
+
+    const leadRollingQueue = buildRollingDutyQueue(leadPool, 1, 0);
+    const nursePairsQueue = buildRollingDutyQueue(nursePool, 2, 0);
+    let leadCursor = 0;
+    let nursePairCursor = 0;
 
     dates.forEach((iso, dIdx) => {
       const dow = getDayOfWeekInfo(iso);
       const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
       if (!Array.isArray(cur.tasks)) cur.tasks = [];
 
+      const prevIso = addDaysISO(iso, -1);
+      const prevEntry = state.schedule[prevIso] || {};
+      const prevDutySet = new Set([prevEntry.main1, prevEntry.main2, prevEntry.dyt2].filter(Boolean));
+      const prev2Entry = state.schedule[addDaysISO(iso, -2)] || {};
+      const prev2DutySet = new Set([prev2Entry.main1, prev2Entry.main2, prev2Entry.dyt2].filter(Boolean));
+
       if (!onlyEmpty || !cur.main1) {
-        const pickedLead = pickFairCandidate(leadPool, cur, dIdx, dow.isWeekend, "main1", [cur.main2, cur.dyt2]);
+        let pickedLead = null;
+        if (leadRollingQueue.length > 0) {
+          for (let attempt = 0; attempt < leadRollingQueue.length; attempt++) {
+            const cand = leadRollingQueue[(leadCursor + attempt) % leadRollingQueue.length][0];
+            if (!cand) continue;
+            const gapOk = !prevDutySet.has(cand.id) && !prev2DutySet.has(cand.id) && !isStaffBusyOrLeave(cur, cand.id);
+            const wkndOk = !dow.isWeekend || cand.title === "Bác sĩ";
+            if (gapOk && wkndOk && cand.id !== cur.main2 && cand.id !== cur.dyt2) {
+              pickedLead = cand;
+              leadCursor = (leadCursor + attempt + 1) % leadRollingQueue.length;
+              break;
+            }
+          }
+        }
+        if (!pickedLead) {
+          pickedLead = pickFairCandidate(leadPool, cur, dIdx, dow.isWeekend, "main1", [cur.main2, cur.dyt2]);
+        }
         if (pickedLead) {
           cur.main1 = pickedLead.id;
           dutyCount[pickedLead.id]++;
@@ -5294,25 +5453,68 @@ const DEFAULT_STAFF = [
         }
       }
 
-      if (!onlyEmpty || !cur.main2) {
-        const pickedMainNurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "main2", [cur.main1, cur.dyt2]);
-        if (pickedMainNurse) {
-          cur.main2 = pickedMainNurse.id;
-          dutyCount[pickedMainNurse.id]++;
-          mainCount[pickedMainNurse.id]++;
-          if (dow.isWeekend) wkndCount[pickedMainNurse.id]++;
-          lastDutyIdx[pickedMainNurse.id] = dIdx;
+      const needMain2 = !onlyEmpty || !cur.main2;
+      const needDyt2 = !onlyEmpty || !cur.dyt2;
+      if (needMain2 || needDyt2) {
+        let pairA = null;
+        let pairB = null;
+        if (nursePairsQueue.length > 0) {
+          for (let attempt = 0; attempt < nursePairsQueue.length; attempt++) {
+            const pair = nursePairsQueue[(nursePairCursor + attempt) % nursePairsQueue.length];
+            if (!pair || pair.length < 2) continue;
+            const [nA, nB] = pair;
+            const okA = nA && nA.id !== cur.main1 && !prevDutySet.has(nA.id) && !prev2DutySet.has(nA.id) && !isStaffBusyOrLeave(cur, nA.id);
+            const okB = nB && nB.id !== cur.main1 && nB.id !== nA.id && !prevDutySet.has(nB.id) && !prev2DutySet.has(nB.id) && !isStaffBusyOrLeave(cur, nB.id);
+            if (okA && okB) {
+              pairA = nA;
+              pairB = nB;
+              nursePairCursor = (nursePairCursor + attempt + 1) % nursePairsQueue.length;
+              break;
+            }
+          }
         }
-      }
+        if (pairA && pairB) {
+          const lastBrA = getLastBranchForStaffBeforeISO(pairA.id, iso, state.schedule);
+          const lastBrB = getLastBranchForStaffBeforeISO(pairB.id, iso, state.schedule);
+          const swapToAlt = (lastBrA === "main" && lastBrB !== "main") || (lastBrB === "dyt2" && lastBrA !== "dyt2");
+          const mainNurse = swapToAlt ? pairB : pairA;
+          const dyt2Nurse = swapToAlt ? pairA : pairB;
 
-      if (!onlyEmpty || !cur.dyt2) {
-        const pickedDyt2Nurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "dyt2", [cur.main1, cur.main2]);
-        if (pickedDyt2Nurse) {
-          cur.dyt2 = pickedDyt2Nurse.id;
-          dutyCount[pickedDyt2Nurse.id]++;
-          dyt2Count[pickedDyt2Nurse.id]++;
-          if (dow.isWeekend) wkndCount[pickedDyt2Nurse.id]++;
-          lastDutyIdx[pickedDyt2Nurse.id] = dIdx;
+          if (needMain2) {
+            cur.main2 = mainNurse.id;
+            dutyCount[mainNurse.id]++;
+            mainCount[mainNurse.id]++;
+            if (dow.isWeekend) wkndCount[mainNurse.id]++;
+            lastDutyIdx[mainNurse.id] = dIdx;
+          }
+          if (needDyt2) {
+            cur.dyt2 = dyt2Nurse.id;
+            dutyCount[dyt2Nurse.id]++;
+            dyt2Count[dyt2Nurse.id]++;
+            if (dow.isWeekend) wkndCount[dyt2Nurse.id]++;
+            lastDutyIdx[dyt2Nurse.id] = dIdx;
+          }
+        } else {
+          if (needMain2) {
+            const pickedMainNurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "main2", [cur.main1, cur.dyt2]);
+            if (pickedMainNurse) {
+              cur.main2 = pickedMainNurse.id;
+              dutyCount[pickedMainNurse.id]++;
+              mainCount[pickedMainNurse.id]++;
+              if (dow.isWeekend) wkndCount[pickedMainNurse.id]++;
+              lastDutyIdx[pickedMainNurse.id] = dIdx;
+            }
+          }
+          if (needDyt2) {
+            const pickedDyt2Nurse = pickFairCandidate(nursePool, cur, dIdx, dow.isWeekend, "dyt2", [cur.main1, cur.main2]);
+            if (pickedDyt2Nurse) {
+              cur.dyt2 = pickedDyt2Nurse.id;
+              dutyCount[pickedDyt2Nurse.id]++;
+              dyt2Count[pickedDyt2Nurse.id]++;
+              if (dow.isWeekend) wkndCount[pickedDyt2Nurse.id]++;
+              lastDutyIdx[pickedDyt2Nurse.id] = dIdx;
+            }
+          }
         }
       }
 
@@ -7656,445 +7858,192 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
     });
 
     document.getElementById("btnBulkAddFromCal")?.addEventListener("click", () => {
-      if (!selectedRegDates.length) {
-        const dVal = document.getElementById("regDateInput").value;
-        if (dVal && !selectedRegDates.includes(dVal)) selectedRegDates.push(dVal);
-      }
-      renderMultiRegDatesChips();
-      showModal("Đã Chọn Đồng Loạt", `<p style="margin:0;">Đã đưa <b>${selectedRegDates.length}</b> ngày vào danh sách chờ gửi (${selectedRegDates.map(formatVNDate).join(", ")}).</p>`);
-    });
 
-    document.getElementById("btnSubmitReg").onclick = () => safeRun(() => {
-      const acc = getCurrentAccount();
-      if (!acc) {
-        showModal("Chưa đăng nhập", "<p>Vui lòng đăng nhập tài khoản trước khi đăng ký lịch.</p>");
-        return;
-      }
-      const submitterName = String(document.getElementById("regSubmitterNameInput")?.value || "").trim();
-      if (!submitterName) {
-        showModal("Thiếu thông tin", "<p>Vui lòng nhập hoặc chọn <b>Người thực hiện đăng ký</b>.</p>");
-        document.getElementById("regSubmitterNameInput")?.focus();
-        return;
-      }
-      try {
-        localStorage.setItem(`${SUBMITTER_NAME_STORAGE_KEY}_${acc.username}`, submitterName);
-      } catch (_) {}
-
-      const staffId = document.getElementById("regStaffSelect").value;
-      const singleDate = document.getElementById("regDateInput").value;
-      const targetDates = selectedRegDates.length > 0 ? [...selectedRegDates] : (singleDate ? [singleDate] : []);
+      const sId = document.getElementById("regStaffSelect").value;
+      const st = getStaffById(sId);
+      const datesToReg = selectedRegDates.length ? [...selectedRegDates] : [document.getElementById("regDateInput").value].filter(Boolean);
       const session = document.getElementById("regSessionSelect").value;
       const type = document.getElementById("regTypeSelect").value;
-      const note = document.getElementById("regNoteInput").value.trim();
-
-      if (!staffId || targetDates.length === 0) {
-        showModal("Thiếu thông tin", "<p>Vui lòng chọn đầy đủ nhân sự và ngày đăng ký.</p>");
-        return;
-      }
-
-      const st = getStaffById(staffId);
-      if (!canCurrentUserRegisterForStaff(st)) {
-        showModal("Ngoài phạm vi tài khoản", `<p>Tài khoản <b>${escapeHtml(acc.username)}</b> (${escapeHtml(acc.label)}) chỉ được đăng ký lịch cho nhân sự thuộc <b>${escapeHtml(acc.shortLabel)}</b>.</p>`);
-        return;
-      }
-      if ((type === "Trực điểm chính" || type === "Trực ĐYT 2") && st && st.isAdminOnly) {
-        showModal("Không hợp lệ", `<p>Nhân sự <b>${escapeHtml(st.name)}</b> đang ở chế độ <b>Hành chính (không trực)</b>.</p>`);
-        return;
-      }
-
       const workLocation = document.getElementById("regWorkLocSelect") ? document.getElementById("regWorkLocSelect").value : "";
-      const conflictNotes = [];
-      targetDates.forEach(dIso => {
-        const dayEntry = state.schedule[dIso] || {};
-        const isDutyDay = [dayEntry.main1, dayEntry.main2, dayEntry.dyt2].includes(staffId);
-        if (isDutyDay && type !== "Trực điểm chính" && type !== "Trực ĐYT 2") {
-          conflictNotes.push(`Ngày ${formatVNDate(dIso)}: ${st ? st.name : ""} đang có tên trong ca trực.`);
-        }
-      });
-
-      showModal("Kiểm Tra Thông Tin Trước Khi Gửi", `
-        <p style="margin-top:0;font-size:12.5px;color:#475569;">Vui lòng kiểm tra lại toàn bộ thông tin bên dưới trước khi gửi đăng ký:</p>
-        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px;font-size:13px;margin-bottom:10px;">
-          <div><b>Người khai báo đăng ký:</b> ${escapeHtml(submitterName)} (${escapeHtml(acc.username)})</div>
-          <div><b>Nhân sự được đăng ký:</b> ${escapeHtml(st ? `${st.name} (${st.dept})` : "")}</div>
-          <div><b>Số lượng ngày (${targetDates.length}):</b> ${escapeHtml(targetDates.map(formatVNDate).join(", "))}</div>
-          <div><b>Buổi:</b> ${escapeHtml(session)}</div>
-          <div><b>Nội dung:</b> ${escapeHtml(type)}</div>
-          <div><b>Địa điểm:</b> ${escapeHtml(workLocation || "—")}</div>
-          <div><b>Ghi chú:</b> ${escapeHtml(note || "—")}</div>
-        </div>
-        ${conflictNotes.length ? `<div class="banner warn" style="margin-bottom:10px;">${conflictNotes.map(c => `<div>• ${escapeHtml(c)}</div>`).join("")}</div>` : ""}
-        <div class="row-2" style="gap:8px;">
-          <button type="button" class="btn btn-secondary" id="btnCancelPreSend">Sửa lại</button>
-          <button type="button" class="btn btn-primary" id="btnConfirmFinalSend">Xác nhận gửi đăng ký</button>
-        </div>
-      `);
-
-      document.getElementById("btnCancelPreSend").onclick = closeModal;
-      document.getElementById("btnConfirmFinalSend").onclick = () => safeRun(() => {
-        targetDates.forEach((dIso, i) => {
-          state.registrations.push({
-            id: "reg_" + Date.now() + "_" + i + "_" + Math.random().toString(36).slice(2, 6),
-            staffId,
-            date: dIso,
-            session,
-            type,
-            workLocation,
-            note,
-            submittedByName: submitterName,
-            submittedByUser: acc.username,
-            submittedByDeptLabel: acc.shortLabel,
-            status: "pending",
-            createdAt: Date.now() + i
-          });
-        });
-
-        document.getElementById("regNoteInput").value = "";
-        selectedRegDates = [];
-        dispatchEmailChangeNotification(
-          "Đăng ký mới",
-          `${submitterName} (${acc.username}) đăng ký "${type}" cho ${st ? st.name : "Nhân sự"} (${targetDates.length} ngày)`,
-          `Người khai báo: ${submitterName} • Ngày: ${targetDates.map(formatVNDate).join(", ")} • Buổi: ${session}${note ? " • Ghi chú: " + note : ""}`,
-          targetDates
-        );
-        saveState();
-        closeModal();
-        renderAll();
-        showModal("Đã Gửi Đăng Ký", `<p>Đã gửi <b>${targetDates.length}</b> đăng ký cho <b>${escapeHtml(st ? st.name : "")}</b> (${targetDates.map(formatVNDate).join(", ")}) vào hàng chờ duyệt.</p>`);
-      });
-    });
-
-    document.getElementById("btnAddStaff").onclick = () => safeRun(() => {
-      const name = document.getElementById("newStaffName").value.trim();
-      if (!name) {
-        showModal("Thiếu họ tên", "<p>Vui lòng nhập họ và tên nhân sự mới.</p>");
+      const note = document.getElementById("regNoteInput").value.trim();
+      const accCur = getCurrentAccount();
+      const submitterName = (document.getElementById("regSubmitterNameInput")?.value || "").trim() || (accCur ? accCur.label : "");
+      if (!st || !datesToReg.length) {
+        showModal("Thiếu thông tin", "<p style='margin:0;color:#9f1239;'>Vui lòng chọn nhân sự và ít nhất 1 ngày đăng ký.</p>");
         return;
       }
-      state.staff.push({
-        id: "s_" + Date.now(),
-        name,
-        position: document.getElementById("newStaffPosition").value,
-        title: document.getElementById("newStaffTitle").value,
-        dept: document.getElementById("newStaffDept").value,
-        workLocation: document.getElementById("newStaffWorkLoc").value,
-        contract: document.getElementById("newStaffContract").value,
-        isAdminOnly: document.getElementById("newStaffAdminOnly").checked
-      });
-      state.staff = normalizeStaffList(state.staff);
-      document.getElementById("newStaffName").value = "";
-      dispatchEmailChangeNotification(
-        "Danh sách nhân sự",
-        `Thêm nhân sự mới: ${name}`,
-        `Đơn vị: ${document.getElementById("newStaffDept").value} • Chức danh: ${document.getElementById("newStaffTitle").value}`
-      );
-      if (!document.getElementById("newStaffAdminOnly").checked && typeof autoGenerateSchedule === "function") {
-        autoGenerateSchedule(true);
-      } else {
-        saveState();
-        renderAll();
+      if (!canCurrentUserRegisterForStaff(st, type)) {
+        showModal("Ngoài phạm vi phân quyền", "<p style='margin:0;color:#9f1239;'>Tài khoản của bạn không có quyền đăng ký cho nhân sự này.</p>");
+        return;
       }
+      datesToReg.forEach((dIso, idx) => {
+        state.registrations.push({
+          id: "reg_" + Date.now() + "_" + idx + "_" + Math.random().toString(36).slice(2, 6),
+          staffId: st.id,
+          date: dIso,
+          session,
+          type,
+          workLocation,
+          note,
+          status: "pending",
+          createdAt: Date.now() + idx,
+          submittedByUser: accCur ? accCur.username : "",
+          submittedByName: submitterName
+        });
+      });
+      if (accCur && submitterName) {
+        try { localStorage.setItem(`${SUBMITTER_NAME_STORAGE_KEY}_${accCur.username}`, submitterName); } catch (_) {}
+      }
+      selectedRegDates = [];
+      renderMultiRegDatesChips();
+      renderInlineMultiCalendar();
+      document.getElementById("regNoteInput").value = "";
+      saveState(true);
+      renderAll();
+      showModal("Đã Gửi Đăng Ký", `<p style='margin:0;'>Đã gửi <b>${datesToReg.length}</b> đăng ký (${escapeHtml(type)} – ${escapeHtml(session)}) cho <b>${escapeHtml(st.name)}</b> chờ Admin duyệt.</p>`);
     });
 
-    document.getElementById("btnRestore29").onclick = () => safeRun(() => {
-      if (!state.isAdmin) return;
-      confirmActionWarningModal({
-        title: "Cảnh Báo Khôi Phục DS 30 Nhân Sự",
-        warningText: "Khôi phục danh sách chuẩn 30 nhân sự có thể ghi đè các chỉnh sửa hoặc nhân sự thêm mới hiện tại.",
-        detailHtml: "Hãy xác nhận nếu bạn muốn đưa danh sách nhân sự về mặc định 30 người.",
-        confirmLabel: "Xác nhận khôi phục",
-        cancelLabel: "Huỷ bỏ",
-        confirmClass: "btn-amber",
-        onConfirm: () => {
-          state.staff = normalizeStaffList(DEFAULT_STAFF);
-          saveState();
-          renderAll();
-          showModal("Đã khôi phục", "<p>Đã khôi phục đầy đủ danh sách chuẩn 30 nhân sự Trạm Y tế.</p>");
+    const btnAddStaff = document.getElementById("btnAddStaff");
+    if (btnAddStaff) {
+      btnAddStaff.onclick = () => safeRun(() => {
+        if (!state.isAdmin) return;
+        const nm = document.getElementById("newStaffName").value.trim();
+        if (!nm) {
+          showModal("Thiếu họ tên", "<p style='margin:0;color:#9f1239;'>Vui lòng nhập họ và tên nhân sự.</p>");
+          return;
         }
+        state.staff.push({
+          id: "s_" + Date.now(),
+          name: nm,
+          position: document.getElementById("newStaffPosition").value,
+          title: document.getElementById("newStaffTitle").value,
+          dept: document.getElementById("newStaffDept").value,
+          workLocation: document.getElementById("newStaffWorkLoc").value,
+          contract: document.getElementById("newStaffContract").value,
+          isAdminOnly: document.getElementById("newStaffAdminOnly").checked
+        });
+        state.staff = normalizeStaffList(state.staff);
+        document.getElementById("newStaffName").value = "";
+        saveState(true);
+        renderAll();
       });
-    });
-  }
-
-  
-    document.getElementById("btnEditLeadersModal")?.addEventListener("click", () => safeRun(openLeadersEditorModal));
-    document.getElementById("btnOpenEmailRecoveryFromSheet6")?.addEventListener("click", () => safeRun(openAdminEmailRecoveryModal));
-    document.getElementById("btnSendRecoveryEmailNow")?.addEventListener("click", () => safeRun(openAdminEmailRecoveryModal));
-
-
-  /* =====================================================================
-     BẢO MẬT NÂNG CAO, MÃ HÓA SHA-256 + SALT & TỰ ĐỘNG ĐĂNG XUẤT SAU 3 GIỜ
-     ===================================================================== */
-  const IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 giờ = 10.800.000 ms
-  const LAST_ACTIVITY_KEY = "tyt_last_activity_ts_v1";
-  const SESSION_EXPIRES_KEY = "tyt_session_expires_ts_v1";
-  const LOGIN_THROTTLE_KEY = "tyt_login_throttle_v1";
-  const MAX_FAILED_ATTEMPTS = 5;
-  const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // Khóa tạm 5 phút khi sai 5 lần
-  let idleLogoutTimer = null;
-  let idleCountdownTicker = null;
-
-  function _bytesToHex(buf) {
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-  }
-
-  function _generateSaltHex() {
-    if (window.crypto && window.crypto.getRandomValues) {
-      const arr = new Uint8Array(16);
-      window.crypto.getRandomValues(arr);
-      return _bytesToHex(arr);
     }
-    return String(Date.now()) + "_" + Math.random().toString(36).slice(2, 12);
+
+    const btnRestore29 = document.getElementById("btnRestore29");
+    if (btnRestore29) {
+      btnRestore29.onclick = () => safeRun(() => {
+        if (!state.isAdmin) return;
+        state.staff = normalizeStaffList(DEFAULT_STAFF);
+        state.leaders = JSON.parse(JSON.stringify(DEFAULT_LEADERS));
+        saveState(true);
+        renderAll();
+        showModal("Đã Khôi Phục", "<p style='margin:0;'>Đã khôi phục danh sách 30 nhân sự và Ban Lãnh Đạo mặc định.</p>");
+      });
+    }
+
+    const btnEditLeaders = document.getElementById("btnEditLeadersModal");
+    if (btnEditLeaders) btnEditLeaders.onclick = () => safeRun(openLeadersEditorModal);
+    const btnRecSheet6 = document.getElementById("btnOpenEmailRecoveryFromSheet6");
+    if (btnRecSheet6) btnRecSheet6.onclick = () => safeRun(openAdminEmailRecoveryModal);
+    const btnSendRec = document.getElementById("btnSendRecoveryEmailNow");
+    if (btnSendRec) btnSendRec.onclick = () => safeRun(openAdminEmailRecoveryModal);
   }
 
-  async function hashPasswordWithSalt(plainText, existingSalt = "") {
-    const pwd = String(plainText || "");
-    if (pwd.startsWith("sha256$")) return pwd;
-    const salt = existingSalt || _generateSaltHex();
+  function hashPasswordWithSalt(pwd) {
+    const raw = String(pwd || "");
     if (window.crypto && window.crypto.subtle && window.TextEncoder) {
-      try {
-        const enc = new TextEncoder().encode(`${salt}:${pwd}`);
-        const digest = await window.crypto.subtle.digest("SHA-256", enc);
-        return `sha256$${salt}$${_bytesToHex(digest)}`;
-      } catch (_) {}
+      return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode("tyt_hung_long_salt::" + raw))
+        .then(buf => "sha256:" + Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join(""))
+        .catch(() => "plain:" + raw);
     }
-    // Fallback deterministic hash when subtle crypto is unavailable on non-secure context
-    let h1 = 0x811c9dc5;
-    let h2 = 0x01000193;
-    const combined = `${salt}:${pwd}`;
-    for (let i = 0; i < combined.length; i++) {
-      const ch = combined.charCodeAt(i);
-      h1 ^= ch;
-      h1 = Math.imul(h1, 0x01000193);
-      h2 = (Math.imul(h2 ^ ch, 31) + i) >>> 0;
-    }
-    return `sha256$${salt}$${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+    return Promise.resolve("plain:" + raw);
   }
 
-  async function verifyPasswordHash(plainText, storedValue) {
-    const rawStored = String(storedValue || "");
-    const inputPwd = String(plainText || "");
-    if (!rawStored) return false;
-    if (rawStored.startsWith("sha256$")) {
-      const parts = rawStored.split("$");
-      if (parts.length >= 3) {
-        const salt = parts[1];
-        const recomputed = await hashPasswordWithSalt(inputPwd, salt);
-        return recomputed === rawStored;
-      }
-      return false;
+  function verifyPasswordHash(inputPwd, storedVal) {
+    const s = String(storedVal || "");
+    if (!s) return Promise.resolve(false);
+    if (s.startsWith("sha256:")) {
+      return hashPasswordWithSalt(inputPwd).then(h => h === s);
     }
-    return inputPwd === rawStored;
+    if (s.startsWith("plain:")) {
+      return Promise.resolve(inputPwd === s.slice(6));
+    }
+    return Promise.resolve(inputPwd === s);
   }
 
-  async function upgradeStoredPasswordsToHashed() {
-    if (!state.accountPasswords || typeof state.accountPasswords !== "object") {
-      state.accountPasswords = getDefaultPasswordsMap();
-    }
-    let changed = false;
-    const keys = Object.keys(FIXED_ACCOUNTS);
-    for (const u of keys) {
-      const val = state.accountPasswords[u];
-      if (!val) {
-        state.accountPasswords[u] = await hashPasswordWithSalt(FIXED_ACCOUNTS[u].defaultPass);
-        changed = true;
-      } else if (!String(val).startsWith("sha256$")) {
-        state.accountPasswords[u] = await hashPasswordWithSalt(String(val));
-        changed = true;
-      }
-    }
-    if (changed) {
-      saveState(false);
-    }
-  }
+  const MAX_FAILED_ATTEMPTS = 5;
+  const LOCKOUT_MS = 5 * 60 * 1000;
+  const THROTTLE_KEY = "tyt_login_throttle_v1";
+  const IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000;
+  let idleLogoutTimer = null;
 
   function getThrottleState() {
     try {
-      const raw = sessionStorage.getItem(LOGIN_THROTTLE_KEY) || localStorage.getItem(LOGIN_THROTTLE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
-          return {
-            failedCount: Number(parsed.failedCount || 0),
-            lockedUntil: Number(parsed.lockedUntil || 0)
-          };
-        }
-      }
-    } catch (_) {}
-    return { failedCount: 0, lockedUntil: 0 };
+      const parsed = JSON.parse(localStorage.getItem(THROTTLE_KEY) || "{}");
+      return {
+        failedCount: Number(parsed.failedCount || 0),
+        lockedUntil: Number(parsed.lockedUntil || 0)
+      };
+    } catch (_) {
+      return { failedCount: 0, lockedUntil: 0 };
+    }
   }
-
-  function setThrottleState(failedCount, lockedUntil) {
-    const payload = JSON.stringify({ failedCount: Number(failedCount || 0), lockedUntil: Number(lockedUntil || 0) });
-    try { sessionStorage.setItem(LOGIN_THROTTLE_KEY, payload); } catch (_) {}
-    try { localStorage.setItem(LOGIN_THROTTLE_KEY, payload); } catch (_) {}
+  function getRemainingLockoutSeconds() {
+    const st = getThrottleState();
+    const rem = Math.ceil((st.lockedUntil - Date.now()) / 1000);
+    return rem > 0 ? rem : 0;
   }
-
-  function clearThrottleState() {
-    try { sessionStorage.removeItem(LOGIN_THROTTLE_KEY); } catch (_) {}
-    try { localStorage.removeItem(LOGIN_THROTTLE_KEY); } catch (_) {}
+  function formatDurationMMSS(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
-
   function recordFailedLoginAttempt() {
     const cur = getThrottleState();
-    const now = Date.now();
-    if (cur.lockedUntil > now) {
-      return cur;
-    }
-    const nextCount = (cur.failedCount || 0) + 1;
-    if (nextCount >= MAX_FAILED_ATTEMPTS) {
-      const lockTs = now + LOCKOUT_DURATION_MS;
-      setThrottleState(nextCount, lockTs);
-      return { failedCount: nextCount, lockedUntil: lockTs };
-    }
-    setThrottleState(nextCount, 0);
-    return { failedCount: nextCount, lockedUntil: 0 };
+    const nextCount = cur.failedCount + 1;
+    const nextObj = {
+      failedCount: nextCount >= MAX_FAILED_ATTEMPTS ? 0 : nextCount,
+      lockedUntil: nextCount >= MAX_FAILED_ATTEMPTS ? (Date.now() + LOCKOUT_MS) : cur.lockedUntil
+    };
+    try { localStorage.setItem(THROTTLE_KEY, JSON.stringify(nextObj)); } catch (_) {}
+    return nextObj;
   }
-
-  function getRemainingLockoutSeconds() {
-    const cur = getThrottleState();
-    const remMs = (cur.lockedUntil || 0) - Date.now();
-    return remMs > 0 ? Math.ceil(remMs / 1000) : 0;
+  function clearThrottleState() {
+    try { localStorage.removeItem(THROTTLE_KEY); } catch (_) {}
   }
-
-  function formatDurationMMSS(totalSec) {
-    const s = Math.max(0, Number(totalSec || 0));
-    const mins = Math.floor(s / 60);
-    const secs = s % 60;
-    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  }
-
-  function getLastActivityTimestamp() {
-    try {
-      const v = Number(sessionStorage.getItem(LAST_ACTIVITY_KEY) || 0);
-      if (v > 0) return v;
-    } catch (_) {}
-    return 0;
-  }
-
-  function touchUserActivity(forceResetTimer = false) {
-    if (!state.currentUser) return;
-    const now = Date.now();
-    const prevAct = getLastActivityTimestamp();
-    if (!forceResetTimer && prevAct > 0 && (now - prevAct) < 2000) {
-      return;
-    }
-    try {
-      sessionStorage.setItem(LAST_ACTIVITY_KEY, String(now));
-      sessionStorage.setItem(SESSION_EXPIRES_KEY, String(now + IDLE_TIMEOUT_MS));
-    } catch (_) {}
-    scheduleIdleLogoutCheck();
-  }
-
   function clearIdleSessionTracking() {
     if (idleLogoutTimer) {
       clearTimeout(idleLogoutTimer);
       idleLogoutTimer = null;
     }
-    try {
-      sessionStorage.removeItem(LAST_ACTIVITY_KEY);
-      sessionStorage.removeItem(SESSION_EXPIRES_KEY);
-    } catch (_) {}
   }
-
-  function expireSessionDueToInactivity() {
-    if (!state.currentUser) return;
+  function touchUserActivity(startWatch = false) {
+    if (!state.currentUser && !startWatch) return;
     clearIdleSessionTracking();
-    state.currentUser = null;
-    state.isAdmin = false;
-    try { sessionStorage.removeItem(SESSION_AUTH_KEY); } catch (_) {}
-    const pwdInp = document.getElementById("loginPasswordInput");
-    if (pwdInp) pwdInp.value = "";
-    renderAll();
-    showModal(
-      "Phiên Làm Việc Đã Hết Hạn (3 Giờ)",
-      "<p style='margin:0;color:#0f172a;font-size:13.5px;'>Hệ thống đã tự động đăng xuất sau <b>3 giờ không có thao tác</b> để bảo vệ dữ liệu đơn vị. Vui lòng đăng nhập lại để tiếp tục làm việc.</p>"
-    );
-  }
-
-  function scheduleIdleLogoutCheck() {
-    if (idleLogoutTimer) {
-      clearTimeout(idleLogoutTimer);
-      idleLogoutTimer = null;
-    }
-    if (!state.currentUser) return;
-    const lastAct = getLastActivityTimestamp() || Date.now();
-    const elapsed = Date.now() - lastAct;
-    const remaining = IDLE_TIMEOUT_MS - elapsed;
-    if (remaining <= 0) {
-      expireSessionDueToInactivity();
-      return;
-    }
     idleLogoutTimer = setTimeout(() => {
-      safeRun(() => {
-        const latestAct = getLastActivityTimestamp() || lastAct;
-        if ((Date.now() - latestAct) >= IDLE_TIMEOUT_MS) {
-          expireSessionDueToInactivity();
-        } else {
-          scheduleIdleLogoutCheck();
-        }
-      });
-    }, Math.min(remaining + 250, 2147483647));
+      state.currentUser = null;
+      state.isAdmin = false;
+      try { sessionStorage.removeItem(SESSION_AUTH_KEY); } catch (_) {}
+      renderAll();
+    }, IDLE_TIMEOUT_MS);
   }
 
-  function initSecurityHardening() {
-    // 1. Chặn phím tắt In / Lưu trang (Ctrl+P / Cmd+P / Ctrl+S / Cmd+S)
-    window.addEventListener("keydown", (ev) => {
-      const key = String(ev.key || "").toLowerCase();
-      if ((ev.ctrlKey || ev.metaKey) && (key === "p" || key === "s")) {
-        ev.preventDefault();
-        ev.stopPropagation();
-      }
-    }, true);
-
-    window.addEventListener("beforeprint", (ev) => {
-      if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
-    });
-
-    // 2. Theo dõi thao tác người dùng để tính mốc tự động đăng xuất sau 3 giờ
-    const activityEvents = ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "click", "pointerdown"];
-    activityEvents.forEach(evtName => {
-      document.addEventListener(evtName, () => {
-        if (state.currentUser) {
-          touchUserActivity(false);
-        }
-      }, { passive: true, capture: true });
-    });
-
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && state.currentUser) {
-        const lastAct = getLastActivityTimestamp();
-        if (lastAct > 0 && (Date.now() - lastAct) >= IDLE_TIMEOUT_MS) {
-          expireSessionDueToInactivity();
-        } else {
-          scheduleIdleLogoutCheck();
-        }
-      }
-    });
-
-    // 3. Kiểm tra phiên đang lưu khi mở/tải lại trang
-    if (state.currentUser) {
-      const lastAct = getLastActivityTimestamp();
-      if (lastAct > 0 && (Date.now() - lastAct) >= IDLE_TIMEOUT_MS) {
-        state.currentUser = null;
-        state.isAdmin = false;
-        try { sessionStorage.removeItem(SESSION_AUTH_KEY); } catch (_) {}
-        clearIdleSessionTracking();
-      } else {
-        touchUserActivity(true);
-      }
+  function init() {
+    loadState();
+    state.staff = normalizeStaffList(state.staff);
+    state.leaders = sanitizeLeadersList(state.leaders);
+    document.getElementById("inputFirebaseUrl").value = state.cloud.url || "";
+    document.getElementById("inputRoomId").value = state.cloud.room || "tram-y-te";
+    bindEvents();
+    syncAdminWeekAnchorUI(true);
+    syncAllVNDateInputs();
+    renderAll();
+    if (state.cloud.url) {
+      startCloudSync();
     }
   }
 
-  /* Init */
-  loadState();
-  bindEvents();
-  if (state.cloud.url) {
-    document.getElementById("inputFirebaseUrl").value = state.cloud.url;
-    document.getElementById("inputRoomId").value = state.cloud.room;
-    startCloudSync();
-  }
-  initSecurityHardening();
-  upgradeStoredPasswordsToHashed();
-  renderAll();
+  document.addEventListener("DOMContentLoaded", init);
 })();
 </script>
 </body>
