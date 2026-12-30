@@ -796,6 +796,28 @@
     #sheet-4 .col-mode { width: 96px; }
     #sheet-4 .col-action { width: 98px; }
   }
+
+  .circle-crop-center,
+  .avatar-circle,
+  .photo-circle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    overflow: hidden;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .circle-crop-center img,
+  .avatar-circle img,
+  .photo-circle img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center center;
+    display: block;
+  }
+
 </style>
 </head>
 <body>
@@ -944,6 +966,7 @@
             <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;" id="btnExportJson">Xuất JSON</button>
             <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;" id="btnImportJsonTrigger">Nhập JSON</button>
             <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;" id="btnManageHolidays">Nghỉ Lễ/Tết</button>
+            <button type="button" class="btn btn-primary btn-sm" style="grid-column:1 / -1;width:100%;justify-content:center;" id="btnAutoScheduleHcDyt2">Xếp HC ĐYT 2 tự động</button>
           </div>
           <input type="file" id="inputJsonFile" accept=".json,application/json" class="hidden" />
         </div>
@@ -1047,7 +1070,6 @@
         <select class="form-control" id="regWorkLocSelect">
           <option value="Điểm chính">Điểm chính</option>
           <option value="Điểm Y tế 2">Điểm Y tế 2</option>
-          <option value="Linh động 2 trụ sở">Linh động 2 trụ sở</option>
           <option value="Không có mặt tại đơn vị">Không có mặt tại đơn vị</option>
         </select>
       </div>
@@ -1160,6 +1182,7 @@
           <select class="form-control" id="newStaffWorkLoc">
             <option value="Điểm chính">Điểm chính</option>
             <option value="Điểm Y tế 2">Điểm Y tế 2</option>
+            <option value="Linh động 2 trụ sở">Linh động 2 trụ sở</option>
           </select>
         </div>
       </div>
@@ -4578,6 +4601,7 @@ const DEFAULT_STAFF = [
           <select class="form-control" id="editSWorkLoc">
             <option value="Điểm chính" ${(s.workLocation || (s.dept === "Điểm Y tế 2" ? "Điểm Y tế 2" : "Điểm chính")) === "Điểm chính" ? "selected" : ""}>Điểm chính</option>
             <option value="Điểm Y tế 2" ${(s.workLocation || (s.dept === "Điểm Y tế 2" ? "Điểm Y tế 2" : "Điểm chính")) === "Điểm Y tế 2" ? "selected" : ""}>Điểm Y tế 2</option>
+            <option value="Linh động 2 trụ sở" ${s.workLocation === "Linh động 2 trụ sở" ? "selected" : ""}>Linh động 2 trụ sở</option>
           </select>
         </div>
         <div class="form-group">
@@ -7440,6 +7464,25 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
 
     document.getElementById("btnManageHolidays")?.addEventListener("click", () => safeRun(openHolidayManagerModal));
 
+    document.getElementById("btnAutoScheduleHcDyt2")?.addEventListener("click", () => safeRun(() => {
+      if (!state.isAdmin) return;
+      const mDates = getMonthDates(state.selectedMonth);
+      confirmActionWarningModal({
+        title: "Xếp Lịch HC ĐYT 2 Tự Động",
+        warningText: `Hệ thống sẽ xếp HC ĐYT 2 luân phiên, công bằng sau khi đảm bảo trực 24/24 cho tháng ${formatVNMonthYear(state.selectedMonth)}.`,
+        confirmLabel: "Xác nhận xếp HC ĐYT 2",
+        cancelLabel: "Huỷ bỏ",
+        confirmClass: "btn-primary",
+        onConfirm: () => {
+          autoGenerateHcDyt2ForDates(mDates, false);
+          dispatchEmailChangeNotification("Xếp lịch HC ĐYT 2 tự động", `Đã xếp HC ĐYT 2 tháng ${formatVNMonthYear(state.selectedMonth)}`, "Xếp luân phiên công bằng sau trực 24/24.", mDates);
+          saveState();
+          renderAll();
+        }
+      });
+    }));
+
+
     const adminWeekInp = document.getElementById("adminWeekAnchorInput");
     if (adminWeekInp && typeof syncAdminWeekAnchorUI === "function") {
       syncAdminWeekAnchorUI(true);
@@ -8032,6 +8075,97 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
     if (state.cloud.url) {
       startCloudSync();
     }
+  }
+
+
+  function autoGenerateHcDyt2ForDates(dates, onlyEmpty = false) {
+    if (!Array.isArray(dates) || !dates.length) return;
+    const findStaffByExactName = (nm) => {
+      const target = String(nm || "").trim().toLowerCase();
+      return state.staff.find(s => String(s.name || "").trim().toLowerCase() === target) || null;
+    };
+    const eligibleAll = state.staff.filter(s => !s.isAdminOnly);
+    const leadPool = eligibleAll.filter(s => isClinicalLeadTitle(s.title));
+    const nursePool = eligibleAll.filter(s => isNurseOrMidwifeTitle(s.title));
+    const bsNuoi = findStaffByExactName("Bác sĩ Nuôi");
+    const bsAn = findStaffByExactName("Bác sĩ An");
+    const dyt2AdminDocPool = [bsNuoi, bsAn].filter(Boolean);
+
+    const dutyCount = {};
+    eligibleAll.forEach(s => { dutyCount[s.id] = 0; });
+    const monthYm = dates[0].slice(0, 7);
+    getMonthDates(monthYm).forEach(iso => {
+      const e = state.schedule[iso];
+      if (!e) return;
+      [e.main1, e.main2, e.dyt2].filter(Boolean).forEach(id => {
+        if (dutyCount[id] !== undefined) dutyCount[id]++;
+      });
+    });
+
+    const dyt2AdminDocCount = {};
+    dyt2AdminDocPool.forEach(s => { dyt2AdminDocCount[s.id] = 0; });
+    const dyt2AdminNurseCount = {};
+    nursePool.forEach(s => { dyt2AdminNurseCount[s.id] = 0; });
+
+    const isStaffBusyOrLeave = (curEntry, stId) => {
+      const tasks = Array.isArray(curEntry.tasks) ? curEntry.tasks : [];
+      return tasks.some(t => {
+        if (!t || t.staffId !== stId) return false;
+        const tp = String(t.type || "").toLowerCase();
+        return tp.includes("nghỉ") || tp.includes("vắng") || tp.includes("tập huấn") || tp.includes("học") || tp.includes("họp") || t.workLocation === "Không có mặt tại đơn vị";
+      });
+    };
+
+    dates.forEach(iso => {
+      const dowInfo = getDayOfWeekInfo(iso);
+      const isAdminWeekday = dowInfo.dow >= 1 && dowInfo.dow <= 5 && !getHolidayInfo(iso).isHoliday;
+      const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
+      if (!Array.isArray(cur.tasks)) cur.tasks = [];
+
+      if (!onlyEmpty) {
+        cur.tasks = cur.tasks.filter(t => !(t && isHcDyt2Task(t) && String(t.id || "").startsWith("t_dyt2_hc_")));
+        delete cur.hcDyt2Doc;
+        delete cur.hcDyt2Nurse;
+      }
+      if (!isAdminWeekday) {
+        state.schedule[iso] = cur;
+        return;
+      }
+
+      const prevEntry = state.schedule[addDaysISO(iso, -1)] || {};
+      const prevDutySet = new Set([prevEntry.main1, prevEntry.main2, prevEntry.dyt2].filter(Boolean));
+      const todayDutySet = new Set([cur.main1, cur.main2, cur.dyt2].filter(Boolean));
+
+      const activeDocPool = areBsNuoiAndBsAnBothAbsent(iso, "Cả ngày") ? leadPool : dyt2AdminDocPool;
+      const hasDoc = cur.tasks.some(t => isHcDyt2Task(t) && activeDocPool.some(d => d.id === t.staffId));
+      if ((!onlyEmpty || !hasDoc) && activeDocPool.length > 0) {
+        const freeDocs = activeDocPool.filter(d => !todayDutySet.has(d.id) && !prevDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const pool = freeDocs.length > 0 ? freeDocs : activeDocPool.filter(d => !todayDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const finalPool = pool.length > 0 ? pool : activeDocPool;
+        finalPool.sort((a, b) => (dyt2AdminDocCount[a.id] || 0) - (dyt2AdminDocCount[b.id] || 0) || a.name.localeCompare(b.name, "vi"));
+        const pickedDoc = finalPool[0];
+        if (pickedDoc) {
+          cur.hcDyt2Doc = pickedDoc.id;
+          cur.tasks.push({ id: "t_dyt2_hc_doc_" + iso + "_" + pickedDoc.id, staffId: pickedDoc.id, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Hành chính Điểm Y tế 2" });
+          dyt2AdminDocCount[pickedDoc.id] = (dyt2AdminDocCount[pickedDoc.id] || 0) + 1;
+        }
+      }
+
+      const hasNurse = cur.tasks.some(t => isHcDyt2Task(t) && nursePool.some(n => n.id === t.staffId));
+      if ((!onlyEmpty || !hasNurse) && nursePool.length > 0) {
+        const freeNurses = nursePool.filter(n => !todayDutySet.has(n.id) && !prevDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
+        const pool = freeNurses.length > 0 ? freeNurses : nursePool.filter(n => !todayDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
+        const finalPool = pool.length > 0 ? pool : nursePool;
+        finalPool.sort((a, b) => ((dutyCount[a.id] || 0) + (dyt2AdminNurseCount[a.id] || 0)) - ((dutyCount[b.id] || 0) + (dyt2AdminNurseCount[b.id] || 0)) || (dyt2AdminNurseCount[a.id] || 0) - (dyt2AdminNurseCount[b.id] || 0) || a.name.localeCompare(b.name, "vi"));
+        const pickedNurse = finalPool[0];
+        if (pickedNurse) {
+          cur.hcDyt2Nurse = pickedNurse.id;
+          cur.tasks.push({ id: "t_dyt2_hc_nur_" + iso + "_" + pickedNurse.id, staffId: pickedNurse.id, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Hành chính Điểm Y tế 2" });
+          dyt2AdminNurseCount[pickedNurse.id] = (dyt2AdminNurseCount[pickedNurse.id] || 0) + 1;
+        }
+      }
+      state.schedule[iso] = cur;
+    });
   }
 
   document.addEventListener("DOMContentLoaded", init);
