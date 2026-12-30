@@ -926,25 +926,27 @@
 
       <!-- Admin Quick Schedule Tools -->
       <div class="admin-toolbar-box no-print hidden" id="adminScheduleTools">
-        <div class="toolbar-section-label" style="color:#0f3d3e;">Tác vụ quản trị lịch</div>
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#fff;border:1px solid #99f6e4;border-radius:10px;padding:7px 9px;">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;background:#fff;border:1px solid #99f6e4;border-radius:10px;padding:7px 9px;width:100%;">
             <span style="font-size:12px;font-weight:700;color:#0f3d3e;white-space:nowrap;">Tuần (T2–CN):</span>
             <input type="date" class="form-control" id="adminWeekAnchorInput" style="max-width:155px;min-height:32px;padding:4px 8px;font-size:12.5px;" />
             <span class="chip chip-teal" id="adminWeekRangeBadge" style="margin:0;font-size:11.5px;">T2 – CN</span>
-            <button type="button" class="btn btn-primary btn-sm" id="btnAutoScheduleWeek">Xếp tuần</button>
-            <button type="button" class="btn btn-amber btn-sm" id="btnFillEmptyWeek">Điền trống tuần</button>
-            <button type="button" class="btn btn-danger btn-sm" id="btnClearWeek">Xoá tuần</button>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-            <button type="button" class="btn btn-primary btn-sm" id="btnAutoSchedule">Xếp lịch tháng</button>
-            <button type="button" class="btn btn-amber btn-sm" id="btnFillEmpty">Điền trống tháng</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnManageHolidays">Nghỉ Lễ/Tết</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnExportJson">Xuất JSON</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnImportJsonTrigger">Nhập JSON</button>
             <button type="button" class="btn btn-danger btn-sm" id="btnClearMonth">Xoá lịch tháng</button>
-            <input type="file" id="inputJsonFile" accept=".json,application/json" class="hidden" />
           </div>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;justify-items:center;">
+            <button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;" id="btnAutoScheduleWeek">Xếp tuần</button>
+            <button type="button" class="btn btn-amber btn-sm" style="width:100%;justify-content:center;" id="btnFillEmptyWeek">Điền trống tuần</button>
+            <button type="button" class="btn btn-danger btn-sm" style="width:100%;justify-content:center;" id="btnClearWeek">Xoá tuần</button>
+
+            <button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;" id="btnAutoSchedule">Xếp tháng</button>
+            <button type="button" class="btn btn-amber btn-sm" style="width:100%;justify-content:center;" id="btnFillEmpty">Điền trống tháng</button>
+            <button type="button" class="btn btn-danger btn-sm" style="width:100%;justify-content:center;" id="btnClearMonthGrid">Xoá tháng</button>
+
+            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;" id="btnExportJson">Xuất JSON</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;" id="btnImportJsonTrigger">Nhập JSON</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;" id="btnManageHolidays">Nghỉ Lễ/Tết</button>
+          </div>
+          <input type="file" id="inputJsonFile" accept=".json,application/json" class="hidden" />
         </div>
       </div>
 
@@ -4882,8 +4884,8 @@ const DEFAULT_STAFF = [
         if (peers.length > 0) {
           const avgPeer = peers.reduce((acc, p) => acc + (dutyCount[p.id] || 0), 0) / peers.length;
           const nhungCnt = dutyCount[st.id] || 0;
-          if (nhungCnt >= Math.max(1, Math.floor(avgPeer))) return 2.2;
-          return 0.6;
+          if (nhungCnt >= Math.max(0, Math.floor(avgPeer))) return 3.5;
+          return 0.2;
         }
       }
       return 0;
@@ -4963,7 +4965,7 @@ const DEFAULT_STAFF = [
             const cand = leadRollingQueue[(leadCursor + attempt) % leadRollingQueue.length][0];
             if (!cand) continue;
             const gapOk = !prevDutySet.has(cand.id) && !prev2DutySet.has(cand.id) && !isStaffBusyOrLeave(cur, cand.id);
-            const wkndOk = !dow.isWeekend || cand.title === "Bác sĩ";
+            const wkndOk = !dow.isWeekend || isClinicalLeadTitle(cand.title);
             if (gapOk && wkndOk && cand.id !== cur.main2 && cand.id !== cur.dyt2) {
               pickedLead = cand;
               leadCursor = (leadCursor + attempt + 1) % leadRollingQueue.length;
@@ -5147,10 +5149,11 @@ const DEFAULT_STAFF = [
         const nurseCandidates = freeNurses.length > 0 ? freeNurses : nursePool.filter(n => !todayDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
         const finalNursePool = nurseCandidates.length > 0 ? nurseCandidates : nursePool;
         finalNursePool.sort((a, b) => {
+          const combA = (dutyCount[a.id] || 0) + (dyt2AdminNurseCount[a.id] || 0);
+          const combB = (dutyCount[b.id] || 0) + (dyt2AdminNurseCount[b.id] || 0);
+          if (combA !== combB) return combA - combB;
           const diffHc = (dyt2AdminNurseCount[a.id] || 0) - (dyt2AdminNurseCount[b.id] || 0);
           if (diffHc !== 0) return diffHc;
-          const diffTotal = (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0);
-          if (diffTotal !== 0) return diffTotal;
           return a.name.localeCompare(b.name, "vi");
         });
         const pickedNurse = finalNursePool[0];
@@ -5337,8 +5340,8 @@ const DEFAULT_STAFF = [
         if (peers.length > 0) {
           const avgPeer = peers.reduce((acc, p) => acc + (dutyCount[p.id] || 0), 0) / peers.length;
           const nhungCnt = dutyCount[st.id] || 0;
-          if (nhungCnt >= Math.max(1, Math.floor(avgPeer))) return 2.2;
-          return 0.6;
+          if (nhungCnt >= Math.max(0, Math.floor(avgPeer))) return 3.5;
+          return 0.2;
         }
       }
       return 0;
@@ -5433,7 +5436,7 @@ const DEFAULT_STAFF = [
             const cand = leadRollingQueue[(leadCursor + attempt) % leadRollingQueue.length][0];
             if (!cand) continue;
             const gapOk = !prevDutySet.has(cand.id) && !prev2DutySet.has(cand.id) && !isStaffBusyOrLeave(cur, cand.id);
-            const wkndOk = !dow.isWeekend || cand.title === "Bác sĩ";
+            const wkndOk = !dow.isWeekend || isClinicalLeadTitle(cand.title);
             if (gapOk && wkndOk && cand.id !== cur.main2 && cand.id !== cur.dyt2) {
               pickedLead = cand;
               leadCursor = (leadCursor + attempt + 1) % leadRollingQueue.length;
@@ -5597,10 +5600,11 @@ const DEFAULT_STAFF = [
         const nurseCandidates = freeNurses.length > 0 ? freeNurses : nursePool.filter(n => !todayDutySet.has(n.id) && !isStaffBusyOrLeave(cur, n.id));
         const finalNursePool = nurseCandidates.length > 0 ? nurseCandidates : nursePool;
         finalNursePool.sort((a, b) => {
+          const combA = (dutyCount[a.id] || 0) + (dyt2AdminNurseCount[a.id] || 0);
+          const combB = (dutyCount[b.id] || 0) + (dyt2AdminNurseCount[b.id] || 0);
+          if (combA !== combB) return combA - combB;
           const diffHc = (dyt2AdminNurseCount[a.id] || 0) - (dyt2AdminNurseCount[b.id] || 0);
           if (diffHc !== 0) return diffHc;
-          const diffTotal = (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0);
-          if (diffTotal !== 0) return diffTotal;
           return a.name.localeCompare(b.name, "vi");
         });
         const pickedNurse = finalNursePool[0];
@@ -7497,7 +7501,7 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
       });
     }));
 
-    document.getElementById("btnClearMonth").onclick = () => safeRun(() => {
+    const triggerClearMonth = () => safeRun(() => {
       if (!state.isAdmin) return;
       const mDates = getMonthDates(state.selectedMonth);
       confirmActionWarningModal({
@@ -7520,6 +7524,8 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
         }
       });
     });
+    document.getElementById("btnClearMonth").onclick = triggerClearMonth;
+    document.getElementById("btnClearMonthGrid")?.addEventListener("click", triggerClearMonth);
 
     document.getElementById("btnSubscribeEmail").onclick = () => safeRun(() => {
       const emailInput = document.getElementById("inputNotifyEmail");
