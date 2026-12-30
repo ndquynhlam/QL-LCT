@@ -550,9 +550,11 @@
   }
   .vn-date-overlay {
     position: absolute;
-    left: 11px;
+    left: 0;
+    right: 0;
     top: 50%;
     transform: translateY(-50%);
+    text-align: center;
     font-size: 14px;
     font-weight: 600;
     color: var(--slate-900);
@@ -1004,8 +1006,7 @@
             <b id="inlineCalMonthTitle" style="font-size:13px;color:var(--teal-900);"></b>
             <button type="button" class="btn btn-secondary btn-sm" id="btnCalNextMonth">›</button>
           </div>
-          <div style="font-size:11.5px;color:var(--slate-600);margin-bottom:6px;">Bấm 1 ngày để chọn đơn lẻ; bấm ngày đầu rồi bấm ngày cuối (hoặc kéo chọn) để chọn nhiều ngày liên tiếp:</div>
-          <div id="inlineCalGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;"></div>
+                    <div id="inlineCalGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;">
             <button type="button" class="link-btn" id="btnClearPickedDates">Xoá vùng chọn</button>
             <span style="font-size:11.5px;color:#0f766e;font-weight:600;" id="pickedDatesSummary">0 ngày đã chọn</span>
@@ -1048,6 +1049,7 @@
         <select class="form-control" id="regWorkLocSelect">
           <option value="Điểm chính">Điểm chính</option>
           <option value="Điểm Y tế 2">Điểm Y tế 2</option>
+          <option value="Linh động 2 trụ sở">Linh động 2 trụ sở</option>
           <option value="Không có mặt tại đơn vị">Không có mặt tại đơn vị</option>
         </select>
       </div>
@@ -4230,6 +4232,7 @@ const DEFAULT_STAFF = [
               <select class="form-control" id="addTaskWorkLoc">
                 <option value="Điểm chính">Điểm chính</option>
                 <option value="Điểm Y tế 2">Điểm Y tế 2</option>
+                <option value="Linh động 2 trụ sở">Linh động 2 trụ sở</option>
                 <option value="Không có mặt tại đơn vị">Không có mặt tại đơn vị</option>
               </select>
             </div>
