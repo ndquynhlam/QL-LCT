@@ -550,11 +550,9 @@
   }
   .vn-date-overlay {
     position: absolute;
-    left: 0;
-    right: 0;
+    left: 11px;
     top: 50%;
     transform: translateY(-50%);
-    text-align: center;
     font-size: 14px;
     font-weight: 600;
     color: var(--slate-900);
@@ -929,9 +927,9 @@
       <!-- Admin Quick Schedule Tools -->
       <div class="admin-toolbar-box no-print hidden" id="adminScheduleTools">
         <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;background:#fff;border:1px solid #99f6e4;border-radius:10px;padding:8px 10px;width:100%;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;background:#fff;border:1px solid #99f6e4;border-radius:10px;padding:7px 9px;width:100%;text-align:center;">
             <span style="font-size:12px;font-weight:700;color:#0f3d3e;white-space:nowrap;">Tuần (T2–CN):</span>
-            <input type="date" class="form-control" id="adminWeekAnchorInput" style="max-width:170px;min-height:34px;padding:4px 8px;font-size:12.5px;text-align:center;" />
+            <input type="date" class="form-control" id="adminWeekAnchorInput" style="max-width:165px;min-height:32px;padding:4px 8px;font-size:12.5px;text-align:center;" />
             <span class="chip chip-teal" id="adminWeekRangeBadge" style="margin:0;font-size:11.5px;">T2 – CN</span>
           </div>
           <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;justify-items:center;">
@@ -1005,7 +1003,8 @@
             <b id="inlineCalMonthTitle" style="font-size:13px;color:var(--teal-900);"></b>
             <button type="button" class="btn btn-secondary btn-sm" id="btnCalNextMonth">›</button>
           </div>
-                    <div id="inlineCalGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;"></div>
+          <div style="font-size:11.5px;color:var(--slate-600);margin-bottom:6px;">Bấm 1 ngày để chọn đơn lẻ; bấm ngày đầu rồi bấm ngày cuối (hoặc kéo chọn) để chọn nhiều ngày liên tiếp:</div>
+          <div id="inlineCalGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;">
             <button type="button" class="link-btn" id="btnClearPickedDates">Xoá vùng chọn</button>
             <span style="font-size:11.5px;color:#0f766e;font-weight:600;" id="pickedDatesSummary">0 ngày đã chọn</span>
@@ -2105,7 +2104,8 @@ const DEFAULT_STAFF = [
         if (inp.id === "adminWeekAnchorInput") {
           overlay.style.left = "50%";
           overlay.style.transform = "translate(-50%, -50%)";
-          overlay.style.whiteSpace = "nowrap";
+          overlay.style.width = "100%";
+          overlay.style.textAlign = "center";
         }
       }
     });
@@ -4236,7 +4236,6 @@ const DEFAULT_STAFF = [
               <select class="form-control" id="addTaskWorkLoc">
                 <option value="Điểm chính">Điểm chính</option>
                 <option value="Điểm Y tế 2">Điểm Y tế 2</option>
-                <option value="Linh động 2 trụ sở">Linh động 2 trụ sở</option>
                 <option value="Không có mặt tại đơn vị">Không có mặt tại đơn vị</option>
               </select>
             </div>
@@ -4883,10 +4882,7 @@ const DEFAULT_STAFF = [
       });
     };
 
-    const getInternalFairnessPenalty = (st, pool, isWeekend) => {
-      // Không ưu tiên cho bất kỳ nhân sự trực 24/24 nào được trực ít tua hơn người khác.
-      return 0;
-    };
+    const getInternalFairnessPenalty = () => 0;
 
     const pickFairCandidate = (pool, curEntry, dIdx, isWeekend, slotKind, excludeIds) => {
       const exSet = new Set(excludeIds.filter(Boolean));
@@ -4939,60 +4935,6 @@ const DEFAULT_STAFF = [
     };
 
     // 1. Xếp linh động, công bằng, luân phiên 2 trụ sở
-
-    function rebalanceDutyCountsStrict(targetDates, pool, slotPicker) {
-      if (!Array.isArray(targetDates) || !targetDates.length || !Array.isArray(pool) || pool.length < 2) return;
-      const poolIds = pool.map(s => s.id);
-      const countMap = () => {
-        const c = {};
-        poolIds.forEach(id => { c[id] = 0; });
-        targetDates.forEach(d => {
-          const e = state.schedule[d];
-          if (!e) return;
-          [e.main1, e.main2, e.dyt2].filter(Boolean).forEach(id => {
-            if (c[id] !== undefined) c[id]++;
-          });
-        });
-        return c;
-      };
-      for (let iter = 0; iter < 120; iter++) {
-        const c = countMap();
-        let maxId = poolIds[0], minId = poolIds[0];
-        poolIds.forEach(id => {
-          if (c[id] > c[maxId]) maxId = id;
-          if (c[id] < c[minId]) minId = id;
-        });
-        if (c[maxId] - c[minId] <= 1) break;
-        let swapped = false;
-        for (let i = 0; i < targetDates.length; i++) {
-          const iso = targetDates[i];
-          const e = state.schedule[iso];
-          if (!e) continue;
-          const prevE = state.schedule[addDaysISO(iso, -1)] || {};
-          const nextE = state.schedule[addDaysISO(iso, 1)] || {};
-          const adjIds = new Set([
-            prevE.main1, prevE.main2, prevE.dyt2,
-            nextE.main1, nextE.main2, nextE.dyt2,
-            e.main1, e.main2, e.dyt2
-          ].filter(Boolean));
-          if (adjIds.has(minId)) continue;
-          const minStaff = getStaffById(minId);
-          if (!minStaff) continue;
-          for (const slot of ["main1", "main2", "dyt2"]) {
-            if (e[slot] === maxId) {
-              const okTitle = slot === "main1" ? isClinicalLeadTitle(minStaff.title) : isNurseOrMidwifeTitle(minStaff.title);
-              if (!okTitle) continue;
-              e[slot] = minId;
-              swapped = true;
-              break;
-            }
-          }
-          if (swapped) break;
-        }
-        if (!swapped) break;
-      }
-    }
-
     const leadRollingQueue = buildRollingDutyQueue(leadPool, 1, 0);
     const nursePairsQueue = buildRollingDutyQueue(nursePool, 2, 0);
     let leadCursor = 0;
@@ -5225,8 +5167,7 @@ const DEFAULT_STAFF = [
       state.schedule[iso] = cur;
     });
 
-    const conflictDays = [];    rebalanceDutyCountsStrict(dates, eligibleAll);
-
+    const conflictDays = [];
     dates.forEach(iso => {
       const w = evaluateDayWarnings(iso);
       if (w.length > 0) {
@@ -5384,10 +5325,7 @@ const DEFAULT_STAFF = [
       });
     };
 
-    const getInternalFairnessPenalty = (st, pool, isWeekend) => {
-      // Không ưu tiên cho bất kỳ nhân sự trực 24/24 nào được trực ít tua hơn người khác.
-      return 0;
-    };
+    const getInternalFairnessPenalty = () => 0;
 
     const pickFairCandidate = (pool, curEntry, dIdx, isWeekend, slotKind, excludeIds) => {
       const exSet = new Set(excludeIds.filter(Boolean));
@@ -5433,8 +5371,13 @@ const DEFAULT_STAFF = [
         const gpA = getGapPenalty(a.id);
         const gpB = getGapPenalty(b.id);
         if (gpA !== gpB) return gpA - gpB;
-        const scoreA = (dutyCount[a.id] || 0) + getInternalFairnessPenalty(a, pool, isWeekend) + getBranchAltPenalty(a.id);
-        const scoreB = (dutyCount[b.id] || 0) + getInternalFairnessPenalty(b, pool, isWeekend) + getBranchAltPenalty(b.id);
+        const cntA = dutyCount[a.id] || 0;
+        const cntB = dutyCount[b.id] || 0;
+        const minPoolCnt = Math.min(...pool.map(p => dutyCount[p.id] || 0));
+        const capPenaltyA = (cntA - minPoolCnt) >= 2 ? (cntA - minPoolCnt) * 20 : 0;
+        const capPenaltyB = (cntB - minPoolCnt) >= 2 ? (cntB - minPoolCnt) * 20 : 0;
+        const scoreA = cntA + capPenaltyA + getBranchAltPenalty(a.id);
+        const scoreB = cntB + capPenaltyB + getBranchAltPenalty(b.id);
         const diffTotal = scoreA - scoreB;
         if (Math.abs(diffTotal) > 0.05) return diffTotal;
         if (isWeekend) {
@@ -5454,60 +5397,6 @@ const DEFAULT_STAFF = [
       });
       return source[0];
     };
-
-
-    function rebalanceDutyCountsStrict(targetDates, pool, slotPicker) {
-      if (!Array.isArray(targetDates) || !targetDates.length || !Array.isArray(pool) || pool.length < 2) return;
-      const poolIds = pool.map(s => s.id);
-      const countMap = () => {
-        const c = {};
-        poolIds.forEach(id => { c[id] = 0; });
-        targetDates.forEach(d => {
-          const e = state.schedule[d];
-          if (!e) return;
-          [e.main1, e.main2, e.dyt2].filter(Boolean).forEach(id => {
-            if (c[id] !== undefined) c[id]++;
-          });
-        });
-        return c;
-      };
-      for (let iter = 0; iter < 120; iter++) {
-        const c = countMap();
-        let maxId = poolIds[0], minId = poolIds[0];
-        poolIds.forEach(id => {
-          if (c[id] > c[maxId]) maxId = id;
-          if (c[id] < c[minId]) minId = id;
-        });
-        if (c[maxId] - c[minId] <= 1) break;
-        let swapped = false;
-        for (let i = 0; i < targetDates.length; i++) {
-          const iso = targetDates[i];
-          const e = state.schedule[iso];
-          if (!e) continue;
-          const prevE = state.schedule[addDaysISO(iso, -1)] || {};
-          const nextE = state.schedule[addDaysISO(iso, 1)] || {};
-          const adjIds = new Set([
-            prevE.main1, prevE.main2, prevE.dyt2,
-            nextE.main1, nextE.main2, nextE.dyt2,
-            e.main1, e.main2, e.dyt2
-          ].filter(Boolean));
-          if (adjIds.has(minId)) continue;
-          const minStaff = getStaffById(minId);
-          if (!minStaff) continue;
-          for (const slot of ["main1", "main2", "dyt2"]) {
-            if (e[slot] === maxId) {
-              const okTitle = slot === "main1" ? isClinicalLeadTitle(minStaff.title) : isNurseOrMidwifeTitle(minStaff.title);
-              if (!okTitle) continue;
-              e[slot] = minId;
-              swapped = true;
-              break;
-            }
-          }
-          if (swapped) break;
-        }
-        if (!swapped) break;
-      }
-    }
 
     const leadRollingQueue = buildRollingDutyQueue(leadPool, 1, 0);
     const nursePairsQueue = buildRollingDutyQueue(nursePool, 2, 0);
@@ -5721,8 +5610,7 @@ const DEFAULT_STAFF = [
       state.schedule[iso] = cur;
     });
 
-    const conflictDays = [];    rebalanceDutyCountsStrict(dates, eligibleAll);
-
+    const conflictDays = [];
     dates.forEach(iso => {
       const w = evaluateDayWarnings(iso);
       if (w.length > 0) {
@@ -7621,7 +7509,7 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
         }
       });
     });
-    document.getElementById("btnClearMonth").onclick = triggerClearMonth;
+    const btnClearMonthEl = document.getElementById("btnClearMonth"); if (btnClearMonthEl) btnClearMonthEl.onclick = triggerClearMonth;
     document.getElementById("btnClearMonthGrid")?.addEventListener("click", triggerClearMonth);
 
     document.getElementById("btnSubscribeEmail").onclick = () => safeRun(() => {
