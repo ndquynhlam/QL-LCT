@@ -538,21 +538,26 @@
   }
   .vn-date-wrap {
     position: relative;
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 100%;
   }
   .vn-date-wrap input[type="date"] {
     color: transparent !important;
     caret-color: transparent;
+    text-align: center;
   }
   .vn-date-wrap input[type="date"]::-webkit-datetime-edit {
     color: transparent !important;
   }
   .vn-date-overlay {
     position: absolute;
-    left: 11px;
+    left: 50%;
     top: 50%;
-    transform: translateY(-50%);
+    transform: translate(-50%, -50%);
+    width: 100%;
+    text-align: center;
     font-size: 14px;
     font-weight: 600;
     color: var(--slate-900);
@@ -954,19 +959,22 @@
             <input type="date" class="form-control" id="adminWeekAnchorInput" style="max-width:165px;min-height:32px;padding:4px 8px;font-size:12.5px;text-align:center;" />
             <span class="chip chip-teal" id="adminWeekRangeBadge" style="margin:0;font-size:11.5px;">T2 – CN</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;justify-items:center;">
-            <button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;" id="btnAutoScheduleWeek">Xếp tuần</button>
-            <button type="button" class="btn btn-amber btn-sm" style="width:100%;justify-content:center;" id="btnFillEmptyWeek">Điền trống tuần</button>
-            <button type="button" class="btn btn-danger btn-sm" style="width:100%;justify-content:center;" id="btnClearWeek">Xoá tuần</button>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;justify-items:center;align-items:center;">
+            <button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnAutoScheduleWeek">Xếp tuần</button>
+            <button type="button" class="btn btn-amber btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnFillEmptyWeek">Điền trống tuần</button>
+            <button type="button" class="btn btn-danger btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnClearWeek">Xoá tuần</button>
 
-            <button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;" id="btnAutoSchedule">Xếp tháng</button>
-            <button type="button" class="btn btn-amber btn-sm" style="width:100%;justify-content:center;" id="btnFillEmpty">Điền trống tháng</button>
-            <button type="button" class="btn btn-danger btn-sm" style="width:100%;justify-content:center;" id="btnClearMonthGrid">Xoá tháng</button>
+            <button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnAutoSchedule">Xếp tháng</button>
+            <button type="button" class="btn btn-amber btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnFillEmpty">Điền trống tháng</button>
+            <button type="button" class="btn btn-danger btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnClearMonthGrid">Xoá tháng</button>
 
-            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;" id="btnExportJson">Xuất JSON</button>
-            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;" id="btnImportJsonTrigger">Nhập JSON</button>
-            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;" id="btnManageHolidays">Nghỉ Lễ/Tết</button>
-            <button type="button" class="btn btn-primary btn-sm" style="grid-column:1 / -1;width:100%;justify-content:center;" id="btnAutoScheduleHcDyt2">Xếp HC ĐYT 2 tự động</button>
+            <button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnAutoScheduleHcDyt2">Xếp HC ĐYT 2</button>
+            <button type="button" class="btn btn-amber btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnFillEmptyHcDyt2">Điền trống HC ĐYT 2</button>
+            <button type="button" class="btn btn-danger btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnClearHcDyt2">Xoá HC ĐYT 2</button>
+
+            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnExportJson">Xuất JSON</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnImportJsonTrigger">Nhập JSON</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;text-align:center;" id="btnManageHolidays">Ngày Lễ/Tết</button>
           </div>
           <input type="file" id="inputJsonFile" accept=".json,application/json" class="hidden" />
         </div>
@@ -4831,6 +4839,137 @@ const DEFAULT_STAFF = [
     return "";
   }
 
+
+  function enforceMonthlyDutyQuota4To7(dates, eligibleAll, leadPool, nursePool, dutyCount, mainCount, dyt2Count, wkndCount, isStaffBusyOrLeave) {
+    if (!Array.isArray(dates) || !dates.length || !eligibleAll.length) return;
+    const MIN_DUTY = 4;
+    const MAX_DUTY = 7;
+
+    const getDayPoolForSlot = (slot) => {
+      if (slot === "main1") return leadPool;
+      return nursePool;
+    };
+
+    const canPlaceOnDay = (iso, staffId, slot) => {
+      const e = state.schedule[iso];
+      if (!e) return false;
+      if (isStaffBusyOrLeave(e, staffId)) return false;
+      const prevIso = addDaysISO(iso, -1);
+      const nextIso = addDaysISO(iso, 1);
+      const prevE = state.schedule[prevIso] || {};
+      const nextE = state.schedule[nextIso] || {};
+      const prevSet = new Set([prevE.main1, prevE.main2, prevE.dyt2].filter(Boolean));
+      const nextSet = new Set([nextE.main1, nextE.main2, nextE.dyt2].filter(Boolean));
+      if (prevSet.has(staffId) || nextSet.has(staffId)) return false;
+      const otherIds = new Set(
+        [slot !== "main1" ? e.main1 : "", slot !== "main2" ? e.main2 : "", slot !== "dyt2" ? e.dyt2 : ""].filter(Boolean)
+      );
+      if (otherIds.has(staffId)) return false;
+      const st = getStaffById(staffId);
+      if (!st || st.isAdminOnly) return false;
+      if (slot === "main1") return isClinicalLeadTitle(st.title);
+      return isNurseOrMidwifeTitle(st.title);
+    };
+
+    const removeFromDay = (iso, slot) => {
+      const e = state.schedule[iso];
+      if (!e) return;
+      const oldId = e[slot];
+      if (!oldId) return;
+      const dow = getDayOfWeekInfo(iso);
+      e[slot] = "";
+      if (dutyCount[oldId] !== undefined) dutyCount[oldId] = Math.max(0, dutyCount[oldId] - 1);
+      if (slot === "dyt2") {
+        if (dyt2Count[oldId] !== undefined) dyt2Count[oldId] = Math.max(0, dyt2Count[oldId] - 1);
+      } else {
+        if (mainCount[oldId] !== undefined) mainCount[oldId] = Math.max(0, mainCount[oldId] - 1);
+      }
+      if (dow.isWeekend && wkndCount[oldId] !== undefined) {
+        wkndCount[oldId] = Math.max(0, wkndCount[oldId] - 1);
+      }
+    };
+
+    const assignToDay = (iso, slot, newId) => {
+      const e = state.schedule[iso];
+      if (!e) return;
+      const dow = getDayOfWeekInfo(iso);
+      e[slot] = newId;
+      if (dutyCount[newId] !== undefined) dutyCount[newId] = (dutyCount[newId] || 0) + 1;
+      if (slot === "dyt2") {
+        if (dyt2Count[newId] !== undefined) dyt2Count[newId] = (dyt2Count[newId] || 0) + 1;
+      } else {
+        if (mainCount[newId] !== undefined) mainCount[newId] = (mainCount[newId] || 0) + 1;
+      }
+      if (dow.isWeekend && wkndCount[newId] !== undefined) {
+        wkndCount[newId] = (wkndCount[newId] || 0) + 1;
+      }
+    };
+
+    // Pass 1: Cap any staff above MAX_DUTY (7) by swapping with under-quota staff
+    for (let iter = 0; iter < 400; iter++) {
+      const overStaff = eligibleAll.filter(s => (dutyCount[s.id] || 0) > MAX_DUTY);
+      if (!overStaff.length) break;
+      let changed = false;
+      for (const stOver of overStaff) {
+        const slots = [];
+        dates.forEach(iso => {
+          const e = state.schedule[iso] || {};
+          if (e.main1 === stOver.id) slots.push({ iso, slot: "main1" });
+          if (e.main2 === stOver.id) slots.push({ iso, slot: "main2" });
+          if (e.dyt2 === stOver.id) slots.push({ iso, slot: "dyt2" });
+        });
+        for (const { iso, slot } of slots) {
+          const pool = getDayPoolForSlot(slot);
+          const candidates = pool
+            .filter(c => c.id !== stOver.id && (dutyCount[c.id] || 0) < MAX_DUTY && canPlaceOnDay(iso, c.id, slot))
+            .sort((a, b) => (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0));
+          if (candidates.length) {
+            removeFromDay(iso, slot);
+            assignToDay(iso, slot, candidates[0].id);
+            changed = true;
+            break;
+          }
+        }
+        if (changed) break;
+      }
+      if (!changed) break;
+    }
+
+    // Pass 2: Lift any staff below MIN_DUTY (4) by taking slots from staff with > MIN_DUTY (preferring > MAX_DUTY first)
+    for (let iter = 0; iter < 500; iter++) {
+      const underStaff = eligibleAll
+        .filter(s => (dutyCount[s.id] || 0) < MIN_DUTY)
+        .sort((a, b) => (dutyCount[a.id] || 0) - (dutyCount[b.id] || 0));
+      if (!underStaff.length) break;
+      let changed = false;
+      for (const stUnder of underStaff) {
+        const slots = ["main1", "main2", "dyt2"];
+        let bestMove = null;
+        for (const iso of dates) {
+          const e = state.schedule[iso] || {};
+          for (const slot of slots) {
+            const curId = e[slot];
+            if (!curId || curId === stUnder.id) continue;
+            const curCnt = dutyCount[curId] || 0;
+            if (curCnt <= MIN_DUTY) continue;
+            if (!canPlaceOnDay(iso, stUnder.id, slot)) continue;
+            const priority = curCnt > MAX_DUTY ? 0 : (curCnt - MIN_DUTY);
+            if (!bestMove || priority < bestMove.priority) {
+              bestMove = { iso, slot, priority };
+            }
+          }
+        }
+        if (bestMove) {
+          removeFromDay(bestMove.iso, bestMove.slot);
+          assignToDay(bestMove.iso, bestMove.slot, stUnder.id);
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) break;
+    }
+  }
+
   function autoGenerateSchedule(onlyEmpty) {
     const dates = getMonthDates(state.selectedMonth);
     if (!dates.length) return;
@@ -5069,6 +5208,8 @@ const DEFAULT_STAFF = [
 
       state.schedule[iso] = cur;
     });
+
+    enforceMonthlyDutyQuota4To7(dates, eligibleAll, leadPool, nursePool, dutyCount, mainCount, dyt2Count, wkndCount, isStaffBusyOrLeave);
 
     // 2. Điểm chính không còn "Hỗ trợ tua trực".
     //    Điểm Y tế 2 được luân phiên, phân công nhân sự làm việc hành chính các ngày T2–T6 (trừ Lễ/Tết):
@@ -7476,6 +7617,50 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
         onConfirm: () => {
           autoGenerateHcDyt2ForDates(mDates, false);
           dispatchEmailChangeNotification("Xếp lịch HC ĐYT 2 tự động", `Đã xếp HC ĐYT 2 tháng ${formatVNMonthYear(state.selectedMonth)}`, "Xếp luân phiên công bằng sau trực 24/24.", mDates);
+          saveState();
+          renderAll();
+        }
+      });
+    }));
+
+    document.getElementById("btnFillEmptyHcDyt2")?.addEventListener("click", () => safeRun(() => {
+      if (!state.isAdmin) return;
+      const mDates = getMonthDates(state.selectedMonth);
+      confirmActionWarningModal({
+        title: "Điền Trống HC ĐYT 2",
+        warningText: `Hệ thống sẽ điền các ô HC ĐYT 2 còn trống trong tháng ${formatVNMonthYear(state.selectedMonth)}.`,
+        confirmLabel: "Xác nhận điền trống",
+        cancelLabel: "Huỷ bỏ",
+        confirmClass: "btn-amber",
+        onConfirm: () => {
+          autoGenerateHcDyt2ForDates(mDates, true);
+          dispatchEmailChangeNotification("Điền trống HC ĐYT 2", `Đã điền trống HC ĐYT 2 tháng ${formatVNMonthYear(state.selectedMonth)}`, "Giữ nguyên các ngày đã có HC ĐYT 2.", mDates);
+          saveState();
+          renderAll();
+        }
+      });
+    }));
+
+    document.getElementById("btnClearHcDyt2")?.addEventListener("click", () => safeRun(() => {
+      if (!state.isAdmin) return;
+      const mDates = getMonthDates(state.selectedMonth);
+      confirmActionWarningModal({
+        title: "Xoá HC ĐYT 2 Trong Tháng",
+        warningText: `Bạn có chắc chắn muốn xoá toàn bộ phân công HC ĐYT 2 của tháng ${formatVNMonthYear(state.selectedMonth)}?`,
+        confirmLabel: "Xác nhận xoá HC ĐYT 2",
+        cancelLabel: "Giữ nguyên",
+        confirmClass: "btn-danger",
+        onConfirm: () => {
+          mDates.forEach(iso => {
+            const e = state.schedule[iso];
+            if (!e) return;
+            e.hcDyt2Doc = "";
+            e.hcDyt2Nurse = "";
+            if (Array.isArray(e.tasks)) {
+              e.tasks = e.tasks.filter(t => !isHcDyt2Task(t));
+            }
+          });
+          dispatchEmailChangeNotification("Xoá HC ĐYT 2", `Đã xoá HC ĐYT 2 tháng ${formatVNMonthYear(state.selectedMonth)}`, "Xoá toàn bộ phân công HC ĐYT 2 trong tháng.", mDates);
           saveState();
           renderAll();
         }
