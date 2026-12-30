@@ -933,7 +933,6 @@
             <span style="font-size:12px;font-weight:700;color:#0f3d3e;white-space:nowrap;">Tuần (T2–CN):</span>
             <input type="date" class="form-control" id="adminWeekAnchorInput" style="max-width:155px;min-height:32px;padding:4px 8px;font-size:12.5px;" />
             <span class="chip chip-teal" id="adminWeekRangeBadge" style="margin:0;font-size:11.5px;">T2 – CN</span>
-            <button type="button" class="btn btn-danger btn-sm" id="btnClearMonth">Xoá lịch tháng</button>
           </div>
           <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;justify-items:center;">
             <button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;" id="btnAutoScheduleWeek">Xếp tuần</button>
@@ -1006,7 +1005,8 @@
             <b id="inlineCalMonthTitle" style="font-size:13px;color:var(--teal-900);"></b>
             <button type="button" class="btn btn-secondary btn-sm" id="btnCalNextMonth">›</button>
           </div>
-                    <div id="inlineCalGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;"></div>
+          <div style="font-size:11.5px;color:var(--slate-600);margin-bottom:6px;">Bấm 1 ngày để chọn đơn lẻ; bấm ngày đầu rồi bấm ngày cuối (hoặc kéo chọn) để chọn nhiều ngày liên tiếp:</div>
+          <div id="inlineCalGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;">
             <button type="button" class="link-btn" id="btnClearPickedDates">Xoá vùng chọn</button>
             <span style="font-size:11.5px;color:#0f766e;font-weight:600;" id="pickedDatesSummary">0 ngày đã chọn</span>
@@ -1162,6 +1162,7 @@
           <select class="form-control" id="newStaffWorkLoc">
             <option value="Điểm chính">Điểm chính</option>
             <option value="Điểm Y tế 2">Điểm Y tế 2</option>
+            <option value="Linh động 2 trụ sở">Linh động 2 trụ sở</option>
           </select>
         </div>
       </div>
@@ -4232,7 +4233,6 @@ const DEFAULT_STAFF = [
               <select class="form-control" id="addTaskWorkLoc">
                 <option value="Điểm chính">Điểm chính</option>
                 <option value="Điểm Y tế 2">Điểm Y tế 2</option>
-                <option value="Linh động 2 trụ sở">Linh động 2 trụ sở</option>
                 <option value="Không có mặt tại đơn vị">Không có mặt tại đơn vị</option>
               </select>
             </div>
@@ -4575,6 +4575,7 @@ const DEFAULT_STAFF = [
           <select class="form-control" id="editSWorkLoc">
             <option value="Điểm chính" ${(s.workLocation || (s.dept === "Điểm Y tế 2" ? "Điểm Y tế 2" : "Điểm chính")) === "Điểm chính" ? "selected" : ""}>Điểm chính</option>
             <option value="Điểm Y tế 2" ${(s.workLocation || (s.dept === "Điểm Y tế 2" ? "Điểm Y tế 2" : "Điểm chính")) === "Điểm Y tế 2" ? "selected" : ""}>Điểm Y tế 2</option>
+            <option value="Linh động 2 trụ sở" ${(s.workLocation || "") === "Linh động 2 trụ sở" ? "selected" : ""}>Linh động 2 trụ sở</option>
           </select>
         </div>
         <div class="form-group">
@@ -4879,20 +4880,7 @@ const DEFAULT_STAFF = [
       });
     };
 
-    const getInternalFairnessPenalty = (st, pool, isWeekend) => {
-      if (!st) return 0;
-      const nm = String(st.name || "").trim().toLowerCase();
-      if (nm === "điều dưỡng nhung" && isNurseOrMidwifeTitle(st.title)) {
-        const peers = pool.filter(p => isNurseOrMidwifeTitle(p.title) && String(p.name || "").trim().toLowerCase() !== "điều dưỡng nhung");
-        if (peers.length > 0) {
-          const avgPeer = peers.reduce((acc, p) => acc + (dutyCount[p.id] || 0), 0) / peers.length;
-          const nhungCnt = dutyCount[st.id] || 0;
-          if (nhungCnt >= Math.max(0, Math.floor(avgPeer))) return 3.5;
-          return 0.2;
-        }
-      }
-      return 0;
-    };
+    const getInternalFairnessPenalty = () => 0;
 
     const pickFairCandidate = (pool, curEntry, dIdx, isWeekend, slotKind, excludeIds) => {
       const exSet = new Set(excludeIds.filter(Boolean));
@@ -5335,20 +5323,7 @@ const DEFAULT_STAFF = [
       });
     };
 
-    const getInternalFairnessPenalty = (st, pool, isWeekend) => {
-      if (!st) return 0;
-      const nm = String(st.name || "").trim().toLowerCase();
-      if (nm === "điều dưỡng nhung" && isNurseOrMidwifeTitle(st.title)) {
-        const peers = pool.filter(p => isNurseOrMidwifeTitle(p.title) && String(p.name || "").trim().toLowerCase() !== "điều dưỡng nhung");
-        if (peers.length > 0) {
-          const avgPeer = peers.reduce((acc, p) => acc + (dutyCount[p.id] || 0), 0) / peers.length;
-          const nhungCnt = dutyCount[st.id] || 0;
-          if (nhungCnt >= Math.max(0, Math.floor(avgPeer))) return 3.5;
-          return 0.2;
-        }
-      }
-      return 0;
-    };
+    const getInternalFairnessPenalty = () => 0;
 
     const pickFairCandidate = (pool, curEntry, dIdx, isWeekend, slotKind, excludeIds) => {
       const exSet = new Set(excludeIds.filter(Boolean));
