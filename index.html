@@ -2705,6 +2705,41 @@ const DEFAULT_STAFF = [
   }
 
   
+  function isStaffAbsentAtUnit(staffId, iso, sessionName) {
+    if (!staffId || !iso) return false;
+    const entry = state.schedule[iso] || {};
+    const tasks = Array.isArray(entry.tasks) ? entry.tasks : [];
+    const sessMatch = (obj) => {
+      if (!sessionName || sessionName === "Cả ngày") return true;
+      return !obj.session || obj.session === "Cả ngày" || obj.session === sessionName;
+    };
+    const isAbsentObj = (obj) => {
+      if (!obj || obj.staffId !== staffId) return false;
+      if (!sessMatch(obj)) return false;
+      const tp = String(obj.type || "").toLowerCase();
+      return tp.includes("nghỉ") || tp.includes("vắng") || obj.workLocation === "Không có mặt tại đơn vị";
+    };
+    if (tasks.some(isAbsentObj)) return true;
+    return (state.registrations || []).some(r => r && r.date === iso && r.status === "approved" && isAbsentObj(r));
+  }
+
+  function areBsNuoiAndBsAnBothAbsent(iso, sessionName) {
+    const bsNuoi = state.staff.find(s => String(s.name || "").trim().toLowerCase() === "bác sĩ nuôi");
+    const bsAn = state.staff.find(s => String(s.name || "").trim().toLowerCase() === "bác sĩ an");
+    const nuoiAbsent = !bsNuoi || isStaffAbsentAtUnit(bsNuoi.id, iso, sessionName);
+    const anAbsent = !bsAn || isStaffAbsentAtUnit(bsAn.id, iso, sessionName);
+    return nuoiAbsent && anAbsent;
+  }
+
+  function getHcDyt2DocPool(iso, sessionName) {
+    const bsNuoi = state.staff.find(s => String(s.name || "").trim().toLowerCase() === "bác sĩ nuôi");
+    const bsAn = state.staff.find(s => String(s.name || "").trim().toLowerCase() === "bác sĩ an");
+    if (areBsNuoiAndBsAnBothAbsent(iso, sessionName)) {
+      return state.staff.filter(s => !s.isAdminOnly && isClinicalLeadTitle(s.title));
+    }
+    return [bsNuoi, bsAn].filter(Boolean);
+  }
+
   function getEffectiveHcDyt2StaffIds(iso) {
     const entry = state.schedule[iso] || {};
     const tasks = Array.isArray(entry.tasks) ? entry.tasks : [];
@@ -2734,7 +2769,7 @@ const DEFAULT_STAFF = [
       return tp.includes("nghỉ") || tp.includes("vắng") || t.workLocation === "Không có mặt tại đơn vị";
     }).map(t => t.staffId));
 
-    const docPool = state.staff.filter(s => s.name === "Bác sĩ Nuôi" || s.name === "Bác sĩ An");
+    const docPool = getHcDyt2DocPool(iso, "Cả ngày");
     const nursePool = state.staff.filter(s => !s.isAdminOnly && isNurseOrMidwifeTitle(s.title));
     const daySeed = Number(iso.replace(/-/g, "")) || 1;
 
@@ -4027,7 +4062,7 @@ const DEFAULT_STAFF = [
       const curHcDyt2Tasks = curTasksArr.filter(t => t && (String(t.type || "").trim().toLowerCase() === "hc đyt 2" || (t.workLocation === "Điểm Y tế 2" && String(t.type || "").toLowerCase().includes("hành chính"))));
       const curHcDyt2Doc = (curHcDyt2Tasks.find(t => { const st = getStaffById(t.staffId); return st && isClinicalLeadTitle(st.title); }) || {}).staffId || "";
       const curHcDyt2Nurse = (curHcDyt2Tasks.find(t => { const st = getStaffById(t.staffId); return st && isNurseOrMidwifeTitle(st.title); }) || {}).staffId || "";
-      const hcDocPool = state.staff.filter(s => s.name === "Bác sĩ Nuôi" || s.name === "Bác sĩ An");
+      const hcDocPool = getHcDyt2DocPool(iso, "Cả ngày");
       const hcDocOpts = `<option value="">-- Không xếp --</option>` + hcDocPool.map(s => `<option value="${s.id}" ${s.id === curHcDyt2Doc ? "selected" : ""}>${escapeHtml(s.name)} (${escapeHtml(s.title)})</option>`).join("");
       const hcNurseOpts = `<option value="">-- Không xếp --</option>` + state.staff.filter(s => !s.isAdminOnly && isNurseOrMidwifeTitle(s.title)).map(s => `<option value="${s.id}" ${s.id === curHcDyt2Nurse ? "selected" : ""}>${escapeHtml(s.name)} (${escapeHtml(s.title)})</option>`).join("");
 
@@ -4104,7 +4139,7 @@ const DEFAULT_STAFF = [
           </div>
           <div class="row-2" style="margin-bottom:0;">
             <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label" style="font-size:11.5px;color:#0e7490;">HC ĐYT 2 – Bác sĩ (Nuôi / An luân phiên)</label>
+              <label class="form-label" style="font-size:11.5px;color:#0e7490;">HC ĐYT 2 – Bác sĩ (${areBsNuoiAndBsAnBothAbsent(iso, "Cả ngày") ? "BS/YS bất kỳ - Nuôi & An vắng" : "Nuôi / An luân phiên"})</label>
               <select class="form-control" id="editHcDyt2Doc">${hcDocOpts}</select>
             </div>
             <div class="form-group" style="margin-bottom:0;">
@@ -4962,10 +4997,13 @@ const DEFAULT_STAFF = [
         t.workLocation === "Điểm Y tế 2" &&
         String(t.type || "").toLowerCase().includes("hành chính")
       );
-      if ((!onlyEmpty || !alreadyHasDyt2Doc) && dyt2AdminDocPool.length > 0) {
-        const freeDocs = dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !prevDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
-        const docCandidates = freeDocs.length > 0 ? freeDocs : dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
-        const finalDocPool = docCandidates.length > 0 ? docCandidates : dyt2AdminDocPool;
+      const activeDyt2DocPool = areBsNuoiAndBsAnBothAbsent(iso, "Cả ngày")
+        ? leadPool
+        : dyt2AdminDocPool;
+      if ((!onlyEmpty || !alreadyHasDyt2Doc) && activeDyt2DocPool.length > 0) {
+        const freeDocs = activeDyt2DocPool.filter(d => !todayDutySet.has(d.id) && !prevDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const docCandidates = freeDocs.length > 0 ? freeDocs : activeDyt2DocPool.filter(d => !todayDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const finalDocPool = docCandidates.length > 0 ? docCandidates : activeDyt2DocPool;
         finalDocPool.sort((a, b) => {
           const diff = (dyt2AdminDocCount[a.id] || 0) - (dyt2AdminDocCount[b.id] || 0);
           if (diff !== 0) return diff;
@@ -5320,10 +5358,13 @@ const DEFAULT_STAFF = [
         t.workLocation === "Điểm Y tế 2" &&
         String(t.type || "").toLowerCase().includes("hành chính")
       );
-      if ((!onlyEmpty || !alreadyHasDyt2Doc) && dyt2AdminDocPool.length > 0) {
-        const freeDocs = dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !prevDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
-        const docCandidates = freeDocs.length > 0 ? freeDocs : dyt2AdminDocPool.filter(d => !todayDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
-        const finalDocPool = docCandidates.length > 0 ? docCandidates : dyt2AdminDocPool;
+      const activeDyt2DocPool = areBsNuoiAndBsAnBothAbsent(iso, "Cả ngày")
+        ? leadPool
+        : dyt2AdminDocPool;
+      if ((!onlyEmpty || !alreadyHasDyt2Doc) && activeDyt2DocPool.length > 0) {
+        const freeDocs = activeDyt2DocPool.filter(d => !todayDutySet.has(d.id) && !prevDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const docCandidates = freeDocs.length > 0 ? freeDocs : activeDyt2DocPool.filter(d => !todayDutySet.has(d.id) && !isStaffBusyOrLeave(cur, d.id));
+        const finalDocPool = docCandidates.length > 0 ? docCandidates : activeDyt2DocPool;
         finalDocPool.sort((a, b) => {
           const diff = (dyt2AdminDocCount[a.id] || 0) - (dyt2AdminDocCount[b.id] || 0);
           if (diff !== 0) return diff;
@@ -5431,7 +5472,7 @@ const DEFAULT_STAFF = [
     const t = String(rawType || "").trim();
     const low = t.toLowerCase();
     if (!t) return "";
-  if (low === "hc đyt 2" || low === "hc dyt 2" || low === "hc điểm 2") return "HC ĐYT 2";
+  if (low === "hc đyt 2" || low === "hc dyt 2" || low === "hc điểm 2" || low.includes("hc đyt 2") || low.includes("hành chính điểm y tế 2")) return "HC ĐYT 2";
     if (low === "rt" || low === "ra trực") return "RT";
     if (low === "h" || low === "họp") return "H";
     if (low === "th" || low === "tập huấn") return "TH";
@@ -5476,7 +5517,7 @@ const DEFAULT_STAFF = [
           }
         }
         const isHoTroTuaTruc = lowType.includes("hỗ trợ tua trực");
-        const label = (t.note && !isHoTroTuaTruc) ? `${abbr} - ${t.note}` : abbr;
+        const label = (abbr === "HC ĐYT 2") ? "HC ĐYT 2" : ((t.note && !isHoTroTuaTruc) ? `${abbr} - ${t.note}` : abbr);
         if (label && !otherTaskLabels.includes(label)) otherTaskLabels.push(label);
       }
     });
@@ -5494,7 +5535,7 @@ const DEFAULT_STAFF = [
           abbr = fixedBranch ? ((staffBranch === fixedBranch) ? "TIÊM NGỪA" : "HỖ TRỢ TIÊM NGỪA") : "TIÊM NGỪA";
         }
         const isHoTroTuaTruc = lowType.includes("hỗ trợ tua trực");
-        const label = (r.note && !isHoTroTuaTruc) ? `${abbr} - ${r.note}` : abbr;
+        const label = (abbr === "HC ĐYT 2") ? "HC ĐYT 2" : ((r.note && !isHoTroTuaTruc) ? `${abbr} - ${r.note}` : abbr);
         if (label && !otherTaskLabels.includes(label)) otherTaskLabels.push(label);
       }
     });
@@ -6338,7 +6379,7 @@ function formatTitleTitlePosExcel(st) {
   }
 
   function applyCellTokensToSchedule(staffId, iso, sessionLabel, rawText) {
-    const txt = String(rawText || "").trim();
+    const txt = String(rawText || "").trim().replace(/HC\s*ĐYT\s*2\s*-\s*Hành chính Điểm Y tế 2/gi, "HC ĐYT 2");
     if (!txt || txt === "HC" || txt === "Ra trực") return;
 
     if (!state.schedule[iso]) {
@@ -6413,7 +6454,7 @@ function formatTitleTitlePosExcel(st) {
   }
 
   function queueExcelCellAsPendingRegistration(staffObj, iso, sessionLabel, rawText, submitterUser, submitterName) {
-    const txt = String(rawText || "").trim();
+    const txt = String(rawText || "").trim().replace(/HC\s*ĐYT\s*2\s*-\s*Hành chính Điểm Y tế 2/gi, "HC ĐYT 2");
     if (!txt || txt === "HC" || txt === "Ra trực") return 0;
     const parts = txt.split("/").map(p => p.trim()).filter(Boolean);
     let added = 0;
