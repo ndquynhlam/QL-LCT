@@ -113,6 +113,18 @@
   .staff-check-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-bottom: 1px solid var(--slate-200); font-size: 13px; }
   .staff-check-item:last-child { border-bottom: none; }
   .candidate-card { border: 1px solid var(--slate-200); border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; background: var(--slate-50); }
+
+  .staff-combo { position: relative; }
+  .staff-combo-input { width: 100%; padding: 9px 34px 9px 11px; border: 1.5px solid #38bdf8; border-radius: 10px; font-size: 13.5px; background: #fff; color: var(--slate-900); }
+  .staff-combo-input:focus { outline: none; border-color: var(--teal-700); box-shadow: 0 0 0 3px rgba(13,148,136,.15); }
+  .staff-combo-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: none; background: transparent; color: var(--slate-500); font-weight: 700; cursor: pointer; padding: 2px 6px; }
+  .staff-combo-menu { position: fixed; z-index: 99999; background: #fff; border: 2px solid var(--teal-700); border-radius: 12px; max-height: 240px; overflow-y: auto; box-shadow: 0 12px 28px rgba(15,23,42,.22); }
+  .staff-combo-item { display: block; width: 100%; text-align: left; border: none; background: #fff; padding: 9px 13px; border-bottom: 1px solid var(--slate-100); cursor: pointer; font-size: 13.5px; color: var(--slate-900); }
+  .staff-combo-item:last-child { border-bottom: none; }
+  .staff-combo-item:hover, .staff-combo-item.active { background: var(--teal-50); }
+  .staff-combo-item .nm { color: #0369a1; font-weight: 700; }
+  .staff-combo-item .dp { color: var(--slate-600); }
+
   .candidate-card.top-pick { border-color: var(--teal-700); background: var(--teal-50); }
 </style>
 </head>
@@ -253,13 +265,16 @@
           <label class="form-label" style="margin:0;">Người thực hiện đăng ký *</label>
           <span class="chip chip-teal" id="regAccountScopeBadge">Phạm vi</span>
         </div>
-        <input type="text" class="form-control" id="regSubmitterNameInput" list="regSubmitterDatalist" placeholder="Gõ họ tên hoặc chọn từ danh sách..." />
+                <div style="position:relative;">
+          <input type="text" class="staff-combo-input" id="regSubmitterNameInput" list="regSubmitterDatalist" autocomplete="off" placeholder="Gõ họ tên hoặc chọn từ danh sách..." />
+          <div id="regSubmitterDropdown" class="hidden" style="position:absolute;left:0;right:0;top:100%;z-index:60;background:#fff;border:2px solid var(--teal-700);border-radius:12px;max-height:220px;overflow-y:auto;box-shadow:0 12px 28px rgba(15,23,42,.22);margin-top:4px;"></div>
+        </div>
         <datalist id="regSubmitterDatalist"></datalist>
         <div style="font-size:11.5px;color:var(--teal-700);margin-top:4px;" id="regAccountScopeHint"></div>
       </div>
       <div class="form-group" style="position:relative;">
         <label class="form-label">Nhân sự được đăng ký *</label>
-        <input type="text" class="form-control" id="regStaffInput" list="regStaffDatalist" autocomplete="off" placeholder="Gõ họ tên hoặc chọn từ danh sách..." />
+        <input type="text" class="staff-combo-input" id="regStaffInput" list="regStaffDatalist" autocomplete="off" placeholder="Gõ họ tên hoặc chọn từ danh sách..." />
         <datalist id="regStaffDatalist"></datalist>
         <div id="regStaffDropdown" class="hidden" style="position:absolute;left:0;right:0;top:100%;z-index:60;background:#fff;border:1px solid var(--teal-700);border-radius:10px;max-height:220px;overflow-y:auto;box-shadow:0 8px 20px rgba(15,23,42,.15);margin-top:2px;"></div>
         <input type="hidden" id="regStaffSelect" />
@@ -603,6 +618,129 @@
   function getCurrentAccount() {
     return state.currentUser ? FIXED_ACCOUNTS[state.currentUser] || null : null;
   }
+
+  function getDutyCandidatesBySlot(slotType) {
+    const base = state.staff.filter(s => !s.isAdminOnly);
+    if (slotType === "main1") {
+      const f = base.filter(s => isClinicalLeadTitle(s.title));
+      return f.length ? f : base;
+    }
+    if (slotType === "main2" || slotType === "dyt2") {
+      const f = base.filter(s => isNurseOrMidwifeTitle(s.title));
+      return f.length ? f : base;
+    }
+    return base;
+  }
+  function getHcSupportCandidates(roleType) {
+    const base = state.staff.filter(s => !s.isAdminOnly);
+    if (roleType === "doc") {
+      const f = base.filter(s => isClinicalLeadTitle(s.title));
+      return f.length ? f : base;
+    }
+    if (roleType === "nurse") {
+      const f = base.filter(s => isNurseOrMidwifeTitle(s.title));
+      return f.length ? f : base;
+    }
+    return base;
+  }
+
+
+  let activeComboMenu = null;
+  function closeComboMenu() {
+    if (activeComboMenu && activeComboMenu.parentNode) activeComboMenu.parentNode.removeChild(activeComboMenu);
+    activeComboMenu = null;
+  }
+  function renderStaffComboHtml(id, selectedId, placeholder = "Gõ họ tên hoặc chọn từ danh sách...", extraClass = "") {
+    return `
+      <div class="staff-combo ${extraClass}" data-combo-id="${escapeHtml(id)}">
+        <input type="text" class="staff-combo-input" id="${escapeHtml(id)}_input" autocomplete="off" placeholder="${escapeHtml(placeholder)}" />
+        <button type="button" class="staff-combo-clear" title="Xoá chọn" data-combo-clear="${escapeHtml(id)}">✕</button>
+        <input type="hidden" id="${escapeHtml(id)}" value="${escapeHtml(selectedId || "")}" />
+      </div>
+    `;
+  }
+  function bindStaffCombo(id, items, onChange) {
+    const wrap = document.querySelector(`.staff-combo[data-combo-id="${id}"]`);
+    const inp = document.getElementById(`${id}_input`);
+    const hid = document.getElementById(id);
+    const clr = wrap ? wrap.querySelector(`[data-combo-clear="${id}"]`) : null;
+    if (!wrap || !inp || !hid) return;
+
+    const getLabel = (it) => it.label || `${it.name} (${it.dept})`;
+    const syncInputFromHidden = () => {
+      const found = items.find(it => it.id === hid.value);
+      inp.value = found ? getLabel(found) : "";
+    };
+    syncInputFromHidden();
+
+    const openMenu = () => {
+      closeComboMenu();
+      const q = String(inp.value || "").trim().toLowerCase();
+      const filtered = q
+        ? items.filter(it => getLabel(it).toLowerCase().includes(q) || String(it.title || "").toLowerCase().includes(q))
+        : items;
+      const rect = inp.getBoundingClientRect();
+      const menu = document.createElement("div");
+      menu.className = "staff-combo-menu";
+      menu.style.left = Math.max(8, rect.left) + "px";
+      menu.style.width = Math.max(220, rect.width) + "px";
+      const spaceBelow = window.innerHeight - rect.bottom;
+      if (spaceBelow < 180 && rect.top > 200) {
+        menu.style.bottom = (window.innerHeight - rect.top + 4) + "px";
+      } else {
+        menu.style.top = (rect.bottom + 4) + "px";
+      }
+      if (!filtered.length) {
+        menu.innerHTML = `<div style="padding:10px 12px;color:#64748b;font-size:13px;">Không tìm thấy nhân sự phù hợp</div>`;
+      } else {
+        menu.innerHTML = filtered.map(it =>
+          `<button type="button" class="staff-combo-item ${it.id === hid.value ? "active" : ""}" data-val="${escapeHtml(it.id)}"><span class="nm">${escapeHtml(it.name)}</span> <span class="dp">(${escapeHtml(it.dept || it.sub || "")})</span></button>`
+        ).join("");
+        menu.querySelectorAll(".staff-combo-item").forEach(btn => {
+          btn.onmousedown = (ev) => {
+            ev.preventDefault();
+            const val = btn.getAttribute("data-val");
+            const chosen = items.find(it => it.id === val);
+            hid.value = val;
+            inp.value = chosen ? getLabel(chosen) : "";
+            closeComboMenu();
+            if (typeof onChange === "function") onChange(val, chosen || null);
+          };
+        });
+      }
+      document.body.appendChild(menu);
+      activeComboMenu = menu;
+    };
+
+    inp.addEventListener("focus", openMenu);
+    inp.addEventListener("input", () => {
+      const q = String(inp.value || "").trim().toLowerCase();
+      if (!q) {
+        hid.value = "";
+        openMenu();
+        if (typeof onChange === "function") onChange("", null);
+        return;
+      }
+      const exact = items.find(it => getLabel(it).toLowerCase() === q || it.name.toLowerCase() === q);
+      if (exact) hid.value = exact.id;
+      openMenu();
+      if (typeof onChange === "function") onChange(hid.value, exact || null);
+    });
+    if (clr) {
+      clr.onclick = () => {
+        hid.value = "";
+        inp.value = "";
+        closeComboMenu();
+        if (typeof onChange === "function") onChange("", null);
+      };
+    }
+  }
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest(".staff-combo") && !ev.target.closest(".staff-combo-menu")) {
+      closeComboMenu();
+    }
+  });
+
   function getStaffById(id) { return state.staff.find(s => s.id === id) || null; }
   function isClinicalLeadTitle(t) { return t === "Bác sĩ" || t === "Y sĩ"; }
   function isNurseOrMidwifeTitle(t) { return t === "Điều dưỡng" || t === "Hộ sinh"; }
@@ -846,9 +984,12 @@
   }
 
   function refreshRegDatalists() {
+    const subList = (!acc || acc.isAdmin)
+      ? state.staff.filter(s => s.dept === "Ban Giám đốc" || s.dept === "Phòng Hành chính")
+      : state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept));
     const subDl = document.getElementById("regSubmitterDatalist");
     if (subDl) {
-      subDl.innerHTML = state.staff.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.dept)} • ${escapeHtml(s.title)}</option>`).join("");
+      subDl.innerHTML = subList.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.dept)} • ${escapeHtml(s.title)}</option>`).join("");
     }
     const allowed = getAllowedStaffForRegistration();
     const stDl = document.getElementById("regStaffDatalist");
@@ -1427,15 +1568,32 @@
     cur.tasks = Array.isArray(cur.tasks) ? cur.tasks : [];
 
     const metrics = computeStaffWorkloadMetrics(getMonthDates(state.selectedMonth));
-    const staffOpts = (selectedId) =>
-      `<option value="">— Trống —</option>` +
-      state.staff.map(s => `<option value="${s.id}" ${selectedId === s.id ? "selected" : ""}>${escapeHtml(s.name)} (${escapeHtml(s.dept)}) – ${metrics[s.id]?.totalDuty || 0} tua</option>`).join("");
+    const toComboItems = (list) => list.map(s => ({
+      id: s.id,
+      name: s.name,
+      dept: s.dept,
+      title: s.title,
+      label: `${s.name} (${s.dept}) – ${metrics[s.id]?.totalDuty || 0} tua`
+    }));
 
-    const tasksHtml = cur.tasks.length
-      ? cur.tasks.map((t, idx) => `
+    const main1Items = toComboItems(getDutyCandidatesBySlot("main1"));
+    const main2Items = toComboItems(getDutyCandidatesBySlot("main2"));
+    const dyt2Items  = toComboItems(getDutyCandidatesBySlot("dyt2"));
+    const hcDocItems = toComboItems(getHcSupportCandidates("doc"));
+    const hcNurseItems = toComboItems(getHcSupportCandidates("nurse"));
+    const allItems   = toComboItems(state.staff);
+
+    const hcTasks = cur.tasks.filter(isHcDyt2Task);
+    const otherTasks = cur.tasks.filter(t => !isHcDyt2Task(t));
+
+    const hcDocTask = hcTasks.find(t => isClinicalLeadTitle(getStaffById(t.staffId)?.title)) || hcTasks[0] || { id: `hc_${iso}_doc`, staffId: "", session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Hành chính Điểm Y tế 2" };
+    const hcNurseTask = hcTasks.find(t => t !== hcDocTask && isNurseOrMidwifeTitle(getStaffById(t.staffId)?.title)) || hcTasks.find(t => t !== hcDocTask) || { id: `hc_${iso}_nurse`, staffId: "", session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Hành chính Điểm Y tế 2" };
+
+    const otherTasksHtml = otherTasks.length
+      ? otherTasks.map((t, idx) => `
           <div style="border:1px solid var(--slate-200);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--slate-50);" data-task-idx="${idx}">
             <div class="row-2" style="margin-bottom:6px;">
-              <div><label class="form-label" style="font-size:11px;">Nhân sự</label><select class="form-control ed-t-staff" data-i="${idx}">${staffOpts(t.staffId)}</select></div>
+              <div><label class="form-label" style="font-size:11px;">Nhân sự</label>${renderStaffComboHtml(`ed_ot_staff_${idx}`, t.staffId, "Gõ tên hoặc chọn nhân sự...")}</div>
               <div><label class="form-label" style="font-size:11px;">Buổi</label><select class="form-control ed-t-session" data-i="${idx}">${["Cả ngày","Buổi Sáng","Buổi Chiều"].map(x => `<option ${t.session===x?"selected":""}>${x}</option>`).join("")}</select></div>
             </div>
             <div class="row-2" style="margin-bottom:6px;">
@@ -1444,11 +1602,11 @@
             </div>
             <div style="display:flex;gap:6px;align-items:center;">
               <input type="text" class="form-control ed-t-note" data-i="${idx}" value="${escapeHtml(t.note || "")}" placeholder="Ghi chú..." />
-              <button type="button" class="btn btn-danger btn-sm" data-del-task="${idx}">Xoá</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-other-task="${idx}">Xoá</button>
             </div>
           </div>
         `).join("")
-      : `<p style="font-size:12.5px;color:var(--slate-500);margin:4px 0 8px;">Chưa có lịch công tác nào trong ngày này.</p>`;
+      : `<p style="font-size:12.5px;color:var(--slate-500);margin:4px 0 8px;">Chưa có lịch công tác khác trong ngày này.</p>`;
 
     showModal(`Chỉnh Sửa Lịch Ngày ${formatVNDate(iso)} (${getDayOfWeekInfo(iso).label})`, `
       <div style="border-bottom:1px solid var(--slate-200);padding-bottom:10px;margin-bottom:12px;">
@@ -1456,24 +1614,30 @@
           <span style="font-weight:700;font-size:13px;color:var(--teal-800);">1. Ca trực 24/24</span>
           <button type="button" class="btn btn-secondary btn-sm" id="btnOpenReplaceFromEdit">Đổi lịch theo điểm cân bằng</button>
         </div>
-        <div class="form-group"><label class="form-label">Trực Điểm chính 1</label><select class="form-control" id="edDayMain1">${staffOpts(cur.main1)}</select></div>
-        <div class="form-group"><label class="form-label">Trực Điểm chính 2</label><select class="form-control" id="edDayMain2">${staffOpts(cur.main2)}</select></div>
-        <div class="form-group" style="margin-bottom:0;"><label class="form-label">Trực Điểm Y tế 2</label><select class="form-control" id="edDayDyt2">${staffOpts(cur.dyt2)}</select></div>
+        <div class="form-group"><label class="form-label">Trực điểm chính 1 (BS/YS)</label>${renderStaffComboHtml("edDayMain1", cur.main1, "Gõ tên BS/YS hoặc chọn...")}</div>
+        <div class="form-group"><label class="form-label">Trực điểm chính 2 (ĐD/HS)</label>${renderStaffComboHtml("edDayMain2", cur.main2, "Gõ tên ĐD/HS hoặc chọn...")}</div>
+        <div class="form-group" style="margin-bottom:0;"><label class="form-label">Trực ĐYT 2 (ĐD/HS)</label>${renderStaffComboHtml("edDayDyt2", cur.dyt2, "Gõ tên ĐD/HS hoặc chọn...")}</div>
       </div>
 
       <div style="border-bottom:1px solid var(--slate-200);padding-bottom:10px;margin-bottom:12px;">
-        <div style="font-weight:700;font-size:13px;color:var(--teal-800);margin-bottom:8px;">2. Danh sách công tác / HC ĐYT 2 (${cur.tasks.length})</div>
-        <div id="edDayTasksList">${tasksHtml}</div>
+        <div style="font-weight:700;font-size:13px;color:var(--teal-800);margin-bottom:8px;">2. Hỗ trợ HC ĐYT 2</div>
+        <div class="form-group"><label class="form-label">Hỗ trợ HC ĐYT 2 – Nhóm BS/YS</label>${renderStaffComboHtml("edHcDocStaff", hcDocTask.staffId, "Gõ tên BS/YS hoặc chọn...")}</div>
+        <div class="form-group" style="margin-bottom:0;"><label class="form-label">Hỗ trợ HC ĐYT 2 – Nhóm ĐD/HS</label>${renderStaffComboHtml("edHcNurseStaff", hcNurseTask.staffId, "Gõ tên ĐD/HS hoặc chọn...")}</div>
+      </div>
+
+      <div style="border-bottom:1px solid var(--slate-200);padding-bottom:10px;margin-bottom:12px;">
+        <div style="font-weight:700;font-size:13px;color:var(--teal-800);margin-bottom:8px;">3. Danh sách công tác khác (${otherTasks.length})</div>
+        <div id="edDayTasksList">${otherTasksHtml}</div>
       </div>
 
       <div style="border:1px dashed var(--teal-700);border-radius:10px;padding:10px;background:var(--teal-50);margin-bottom:12px;">
         <div style="font-weight:700;font-size:13px;color:var(--teal-900);margin-bottom:6px;">+ Thêm công tác mới</div>
         <div class="row-2" style="margin-bottom:6px;">
-          <select class="form-control" id="addDayTaskStaff">${staffOpts("")}</select>
+          <div>${renderStaffComboHtml("addDayTaskStaff", "", "Gõ tên hoặc chọn nhân sự...")}</div>
           <select class="form-control" id="addDayTaskSession"><option>Cả ngày</option><option>Buổi Sáng</option><option>Buổi Chiều</option></select>
         </div>
         <div class="row-2" style="margin-bottom:6px;">
-          <select class="form-control" id="addDayTaskType"><option>HC ĐYT 2</option><option>Họp</option><option>Tập huấn</option><option>Học</option><option>Tiêm ngừa</option><option>Công tác ngoài</option><option>Nghỉ phép</option><option>Nghỉ bù</option><option>Khác</option></select>
+          <select class="form-control" id="addDayTaskType"><option>Họp</option><option>Tập huấn</option><option>Học</option><option>Tiêm ngừa</option><option>Công tác ngoài</option><option>Nghỉ phép</option><option>Nghỉ bù</option><option>Khác</option></select>
           <select class="form-control" id="addDayTaskLoc"><option>Điểm chính</option><option>Điểm Y tế 2</option><option>Không có mặt tại đơn vị</option></select>
         </div>
         <div style="display:flex;gap:6px;">
@@ -1485,15 +1649,38 @@
       <button type="button" class="btn btn-primary btn-block" id="btnSaveDaySchedule">Lưu thay đổi ngày ${formatVNDate(iso)}</button>
     `);
 
+    bindStaffCombo("edDayMain1", main1Items);
+    bindStaffCombo("edDayMain2", main2Items);
+    bindStaffCombo("edDayDyt2", dyt2Items);
+    bindStaffCombo("edHcDocStaff", hcDocItems);
+    bindStaffCombo("edHcNurseStaff", hcNurseItems);
+    bindStaffCombo("addDayTaskStaff", allItems);
+    otherTasks.forEach((_, idx) => bindStaffCombo(`ed_ot_staff_${idx}`, allItems));
+
     document.getElementById("btnOpenReplaceFromEdit").onclick = () => openReplacementHelperModal(iso, "main2");
 
     const syncDutyAndExistingFromDom = () => {
       const m1 = document.getElementById("edDayMain1").value;
       const m2 = document.getElementById("edDayMain2").value;
       const d2 = document.getElementById("edDayDyt2").value;
+      const hcDocId = document.getElementById("edHcDocStaff").value;
+      const hcNurseId = document.getElementById("edHcNurseStaff").value;
+
       const updatedTasks = [];
-      cur.tasks.forEach((t, idx) => {
-        const sEl = document.querySelector(`.ed-t-staff[data-i="${idx}"]`);
+      if (!isHoliday(iso)) {
+        [hcDocId, hcNurseId].filter(Boolean).forEach((sid, i) => {
+          updatedTasks.push({
+            id: `hc_${iso}_${sid}_${i}`,
+            staffId: sid,
+            session: "Cả ngày",
+            type: "HC ĐYT 2",
+            workLocation: "Điểm Y tế 2",
+            note: "Hành chính Điểm Y tế 2"
+          });
+        });
+      }
+      otherTasks.forEach((t, idx) => {
+        const sEl = document.getElementById(`ed_ot_staff_${idx}`);
         if (!sEl) return;
         const staffId = sEl.value;
         if (!staffId) return;
@@ -1509,11 +1696,13 @@
       return { main1: m1, main2: m2, dyt2: d2, tasks: updatedTasks };
     };
 
-    document.querySelectorAll("[data-del-task]").forEach(btn => {
+    document.querySelectorAll("[data-del-other-task]").forEach(btn => {
       btn.onclick = () => {
-        const idx = Number(btn.getAttribute("data-del-task"));
+        const idx = Number(btn.getAttribute("data-del-other-task"));
         const synced = syncDutyAndExistingFromDom();
-        synced.tasks.splice(idx, 1);
+        const remOther = synced.tasks.filter(t => !isHcDyt2Task(t));
+        remOther.splice(idx, 1);
+        synced.tasks = [...synced.tasks.filter(isHcDyt2Task), ...remOther];
         state.schedule[iso] = synced;
         saveState();
         renderAll();
@@ -2256,7 +2445,7 @@
       state.staff.forEach(s => {
         const isDutyMain = e.main1 === s.id || e.main2 === s.id;
         const isDutyDyt2 = e.dyt2 === s.id;
-        const isHc = (e.tasks || []).some(t => isHcDyt2Task(t) && t.staffId === s.id);
+        const isHc = !hol && (e.tasks || []).some(t => isHcDyt2Task(t) && t.staffId === s.id);
         const isLeave = isStaffUnavailableForDuty(iso, s.id);
         if (isDutyMain) mainPresent.push(s.name + " (Trực)");
         else if (isDutyDyt2) dyt2Present.push(s.name + " (Trực)");
@@ -2469,7 +2658,41 @@
     };
     document.getElementById("chkOnlyWarnings").onchange = e => { state.onlyWarnings = e.target.checked; renderAll(); };
 
-    document.getElementById("regSubmitterNameInput").oninput = () => refreshRegDatalists();
+    const renderRegSubmitterDropdown = () => {
+      const inp = document.getElementById("regSubmitterNameInput");
+      const dd = document.getElementById("regSubmitterDropdown");
+      if (!inp || !dd) return;
+      const acc = getCurrentAccount();
+      const baseList = (!acc || acc.isAdmin)
+        ? state.staff.filter(s => s.dept === "Ban Giám đốc" || s.dept === "Phòng Hành chính")
+        : state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept));
+      const q = String(inp.value || "").trim().toLowerCase();
+      const matches = q ? baseList.filter(s => s.name.toLowerCase().includes(q) || s.dept.toLowerCase().includes(q)) : baseList;
+      if (!matches.length) {
+        dd.innerHTML = `<div style="padding:9px 12px;color:#64748b;font-size:13px;">Không có nhân sự thuộc phạm vi tài khoản</div>`;
+      } else {
+        dd.innerHTML = matches.map(s =>
+          `<button type="button" class="staff-combo-item" data-pick-sub="${escapeHtml(s.name)}"><span class="nm">${escapeHtml(s.name)}</span> <span class="dp">(${escapeHtml(s.dept)})</span></button>`
+        ).join("");
+        dd.querySelectorAll("[data-pick-sub]").forEach(btn => {
+          btn.onclick = () => {
+            inp.value = btn.getAttribute("data-pick-sub");
+            dd.classList.add("hidden");
+            refreshRegDatalists();
+          };
+        });
+      }
+      dd.classList.remove("hidden");
+    };
+    const regSubInp = document.getElementById("regSubmitterNameInput");
+    regSubInp.onfocus = renderRegSubmitterDropdown;
+    regSubInp.oninput = () => { renderRegSubmitterDropdown(); refreshRegDatalists(); };
+    document.addEventListener("click", (ev) => {
+      const dd = document.getElementById("regSubmitterDropdown");
+      if (dd && !ev.target.closest("#regSubmitterNameInput") && !ev.target.closest("#regSubmitterDropdown")) {
+        dd.classList.add("hidden");
+      }
+    });
     document.getElementById("regTypeSelect").onchange = () => refreshRegDatalists();
     const renderRegStaffDropdown = () => {
       const inp = document.getElementById("regStaffInput");
