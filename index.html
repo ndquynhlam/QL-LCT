@@ -7627,6 +7627,50 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
       if (!state.isAdmin) return;
       const mDates = getMonthDates(state.selectedMonth);
       confirmActionWarningModal({
+        title: "Điền Ô Trống HC ĐYT 2",
+        warningText: `Hệ thống sẽ giữ nguyên các ô HC ĐYT 2 đã có và chỉ điền bổ sung vào các ngày trống (Thứ 2–6, trừ Lễ/Tết) tháng ${formatVNMonthYear(state.selectedMonth)}, đảm bảo xoay vòng cân bằng sau khi xếp trực 24/24.`,
+        confirmLabel: "Xác nhận điền trống",
+        cancelLabel: "Huỷ bỏ",
+        confirmClass: "btn-amber",
+        onConfirm: () => {
+          autoGenerateHcDyt2ForDates(mDates, true);
+          dispatchEmailChangeNotification("Điền trống HC ĐYT 2", `Đã điền trống HC ĐYT 2 tháng ${formatVNMonthYear(state.selectedMonth)}`, "Điền bổ sung luân phiên công bằng cho nhóm ĐD/HS linh động 2 trụ sở.", mDates);
+          saveState();
+          renderAll();
+        }
+      });
+    }));
+
+    document.getElementById("btnClearHcDyt2")?.addEventListener("click", () => safeRun(() => {
+      if (!state.isAdmin) return;
+      const mDates = getMonthDates(state.selectedMonth);
+      confirmActionWarningModal({
+        title: "Xoá Lịch HC ĐYT 2 Tháng",
+        warningText: `Bạn có chắc chắn muốn xoá toàn bộ phân công HC ĐYT 2 của tháng ${formatVNMonthYear(state.selectedMonth)}? Lịch trực 24/24 và các công tác khác vẫn được giữ nguyên.`,
+        confirmLabel: "Xác nhận xoá HC ĐYT 2",
+        cancelLabel: "Huỷ bỏ",
+        confirmClass: "btn-danger",
+        onConfirm: () => {
+          mDates.forEach(iso => {
+            const cur = state.schedule[iso];
+            if (!cur) return;
+            delete cur.hcDyt2Doc;
+            delete cur.hcDyt2Nurse;
+            if (Array.isArray(cur.tasks)) {
+              cur.tasks = cur.tasks.filter(t => !isHcDyt2Task(t));
+            }
+          });
+          dispatchEmailChangeNotification("Xoá lịch HC ĐYT 2", `Đã xoá HC ĐYT 2 tháng ${formatVNMonthYear(state.selectedMonth)}`, "Đã dọn sạch toàn bộ ô HC ĐYT 2 trong tháng.", mDates);
+          saveState();
+          renderAll();
+        }
+      });
+    }));
+
+    document.getElementById("btnFillEmptyHcDyt2")?.addEventListener("click", () => safeRun(() => {
+      if (!state.isAdmin) return;
+      const mDates = getMonthDates(state.selectedMonth);
+      confirmActionWarningModal({
         title: "Điền Trống HC ĐYT 2",
         warningText: `Hệ thống sẽ điền các ô HC ĐYT 2 còn trống trong tháng ${formatVNMonthYear(state.selectedMonth)}.`,
         confirmLabel: "Xác nhận điền trống",
