@@ -8424,6 +8424,7 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
 
   function clearHcDyt2ForDatesCompletely(dates) {
     if (!Array.isArray(dates)) return;
+    const dateSet = new Set(dates);
     dates.forEach(iso => {
       const e = state.schedule[iso];
       if (!e) return;
@@ -8436,6 +8437,15 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
         delete state.schedule[iso];
       }
     });
+    if (Array.isArray(state.registrations)) {
+      state.registrations = state.registrations.filter(r => {
+        if (!r || !dateSet.has(r.date)) return true;
+        const tp = String(r.type || "").toLowerCase();
+        const loc = String(r.workLocation || "").toLowerCase();
+        const isHc = tp.includes("hc đyt 2") || tp.includes("hành chính điểm y tế 2") || (loc.includes("điểm y tế 2") && !tp.includes("trực"));
+        return !isHc;
+      });
+    }
   }
 
   function repairDayWarningsWithReplacements(iso, datesContext) {
@@ -8587,13 +8597,34 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
     });
   }
 
-  // Bọc thêm tự động sửa lỗi & thay thế vào cuối autoGenerateSchedule, autoGenerateScheduleForDates, autoGenerateHcDyt2ForDates
+  function enforceOrderedAutoSchedule(dates, onlyEmpty) {
+    const targetDates = Array.isArray(dates) && dates.length ? dates : getMonthDates(state.selectedMonth);
+    autoRepairScheduleDates(targetDates);
+    if (typeof autoGenerateHcDyt2ForDates === "function") {
+      _origAutoGenHc ? _origAutoGenHc(targetDates, onlyEmpty) : autoGenerateHcDyt2ForDates(targetDates, onlyEmpty);
+    }
+    autoRepairScheduleDates(targetDates);
+  }
+
+  // Bọc thêm tự động sửa lỗi & thay thế: xếp trực 24/24 trước -> xếp HC ĐYT 2 sau -> tự sửa lỗi
+  const _origAutoGenHc = typeof autoGenerateHcDyt2ForDates === "function" ? autoGenerateHcDyt2ForDates : null;
+  if (_origAutoGenHc) {
+    autoGenerateHcDyt2ForDates = function(dates, onlyEmpty) {
+      const targetDates = Array.isArray(dates) && dates.length ? dates : getMonthDates(state.selectedMonth);
+      autoRepairScheduleDates(targetDates);
+      _origAutoGenHc(targetDates, onlyEmpty);
+      autoRepairScheduleDates(targetDates);
+      saveState(true);
+      renderAll();
+    };
+  }
+
   const _origAutoGenMonth = typeof autoGenerateSchedule === "function" ? autoGenerateSchedule : null;
   if (_origAutoGenMonth) {
     autoGenerateSchedule = function(onlyEmpty) {
       _origAutoGenMonth(onlyEmpty);
       const dates = getMonthDates(state.selectedMonth);
-      autoRepairScheduleDates(dates);
+      enforceOrderedAutoSchedule(dates, onlyEmpty);
       saveState(true);
       renderAll();
     };
@@ -8603,17 +8634,8 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
   if (_origAutoGenDates) {
     autoGenerateScheduleForDates = function(dates, onlyEmpty, labelPrefix) {
       _origAutoGenDates(dates, onlyEmpty, labelPrefix);
-      autoRepairScheduleDates(dates);
-      saveState(true);
-      renderAll();
-    };
-  }
-
-  const _origAutoGenHc = typeof autoGenerateHcDyt2ForDates === "function" ? autoGenerateHcDyt2ForDates : null;
-  if (_origAutoGenHc) {
-    autoGenerateHcDyt2ForDates = function(dates, onlyEmpty) {
-      _origAutoGenHc(dates, onlyEmpty);
-      autoRepairScheduleDates(dates);
+      const targetDates = Array.isArray(dates) && dates.length ? dates : getMonthDates(state.selectedMonth);
+      enforceOrderedAutoSchedule(targetDates, onlyEmpty);
       saveState(true);
       renderAll();
     };
