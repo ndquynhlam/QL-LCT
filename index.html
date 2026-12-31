@@ -460,6 +460,55 @@
     return "Cố định: Điểm chính";
   }
 
+  const EXCEL_SYSTEM_NAME_PAIRS = [
+    ["LÊ QUỐC BÌNH", "Điều dưỡng Bình"],
+    ["NGUYỄN THỊ MỸ LINH", "CN. Linh"],
+    ["LƯ THỊ MỸ TRÂN", "CN. Trân"],
+    ["PHẠM THỊ THU LANG", "CN. Lang"],
+    ["NGUYỄN ĐẶNG QUỲNH LAM", "CN. Lam"],
+    ["CAO THỊ HỒNG ANH", "Hộ sinh Anh"],
+    ["NGUYỄN THỊ NGỌC NHUNG", "Điều dưỡng Nhung"],
+    ["NGUYỄN THỊ CẨM HẰNG", "Hộ sinh Hằng"],
+    ["NGUYỄN THỊ HỒNG NGỌC", "Hộ sinh Ngọc"],
+    ["LÊ THỊ MỘNG DUNG", "Dược sĩ Dung"],
+    ["NGUYỄN THỊ NGỌC BÍCH", "Dược sĩ Bích"],
+    ["NGUYỄN THỊ THANH THẢO", "Dược sĩ Thảo"],
+    ["LẠI THỊ HỮU Ý", "Dược sĩ Ý"],
+    ["NGUYỄN NGỌC NUÔI", "Bác sĩ Nuôi"],
+    ["NGUYỄN THANH VÂN", "Bác sĩ Vân"],
+    ["NGUYỄN THỊ NGỌC ÁNH", "Điều dưỡng Ánh"],
+    ["TRẦN THANH LOAN", "Điều dưỡng Loan"],
+    ["TRƯƠNG THỊ MỸ HƯỜNG", "CN. Hường"],
+    ["VÕ KIM LIÊN", "Điều dưỡng Liên"],
+    ["PHAN THANH MẨN", "Điều dưỡng Mẩn"],
+    ["NGUYỄN NGỌC THẢO", "Điều dưỡng Thảo"],
+    ["HUỲNH THỊ KIM TUYỀN", "Điều dưỡng Tuyền"],
+    ["LƯU HẢI HÀ", "Y sĩ Hà"],
+    ["NGÔ MINH TUẤN", "Y sĩ Tuấn"],
+    ["NGUYỄN THÁI AN", "Bác sĩ An"],
+    ["TRẦN HOÀNG GIANG", "Điều dưỡng Giang"],
+    ["PHẠM THỊ VẠN", "Điều dưỡng Vạn"],
+    ["PHAN HOÀNG NGHỊ", "Y sĩ Nghị"]
+  ];
+
+  function toExcelStaffName(staff) {
+    if (!staff) return "";
+    const sysLow = String(staff.name || "").trim().toLowerCase();
+    const hit = EXCEL_SYSTEM_NAME_PAIRS.find(([, sys]) => sys.toLowerCase() === sysLow);
+    if (hit) return hit[0];
+    return String(staff.name || "").trim().toUpperCase();
+  }
+
+  function isNq73Contract(staff) {
+    if (!staff) return false;
+    const c = String(staff.contract || "").toLowerCase();
+    return c.includes("nq73") || c.includes("73");
+  }
+
+  function getExcelEligibleStaff(scopedIds, acc) {
+    return state.staff.filter(s => !isNq73Contract(s) && (acc?.isAdmin || !scopedIds || scopedIds.has(s.id)));
+  }
+
   const FIXED_ACCOUNTS = {
     tythunglong: { username: "tythunglong", label: "Quản trị – Toàn đơn vị", isAdmin: true, allowedDepts: null, defaultPass: "Tyt@2026" },
     phongdanso: { username: "phongdanso", label: "Phòng Dân số", isAdmin: false, allowedDepts: ["Phòng Dân số"], defaultPass: "Danso@2026" },
@@ -1064,10 +1113,11 @@
       right: { style: "thin", color: { rgb: "94A3B8" } }
     };
 
-    state.staff.forEach((st, idx) => {
+    const exportStaff = state.staff.filter(s => !isNq73Contract(s));
+    exportStaff.forEach((st, idx) => {
       const rMorning = rows.length;
       const rAfternoon = rMorning + 1;
-      const mRow = [idx + 1, st.name.toUpperCase(), st.dept, `${st.title}/${st.position}`, "Sáng"];
+      const mRow = [idx + 1, toExcelStaffName(st), st.dept, `${st.title}/${st.position}`, "Sáng"];
       const aRow = ["", "", "", "", "Chiều"];
 
       dates.forEach((iso, dIdx) => {
@@ -1217,9 +1267,23 @@
   function findStaffIdByName(name) {
     const clean = String(name || "").trim().toLowerCase();
     if (!clean) return "";
-    const exact = state.staff.find(s => s.name.trim().toLowerCase() === clean);
+    const eligible = state.staff.filter(s => !isNq73Contract(s));
+    const pairHit = EXCEL_SYSTEM_NAME_PAIRS.find(([ex, sys]) => ex.toLowerCase() === clean || sys.toLowerCase() === clean);
+    if (pairHit) {
+      const [, sysName] = pairHit;
+      const matchPair = eligible.find(s => {
+        const sLow = s.name.trim().toLowerCase();
+        return sLow === sysName.toLowerCase() || sLow.includes(sysName.toLowerCase()) || sysName.toLowerCase().includes(sLow);
+      });
+      if (matchPair) return matchPair.id;
+    }
+    const exact = eligible.find(s => s.name.trim().toLowerCase() === clean || toExcelStaffName(s).toLowerCase() === clean);
     if (exact) return exact.id;
-    const partial = state.staff.find(s => s.name.trim().toLowerCase().includes(clean) || clean.includes(s.name.trim().toLowerCase()));
+    const partial = eligible.find(s => {
+      const sLow = s.name.trim().toLowerCase();
+      const eLow = toExcelStaffName(s).toLowerCase();
+      return sLow.includes(clean) || clean.includes(sLow) || eLow.includes(clean) || clean.includes(eLow);
+    });
     return partial ? partial.id : "";
   }
 
@@ -1234,7 +1298,7 @@
   function importScheduleExcelFile(file) {
     if (!file || typeof XLSX === "undefined") return;
     const acc = getCurrentAccount();
-    const scopedIds = new Set((acc && !acc.isAdmin ? state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept)) : state.staff).map(s => s.id));
+    const scopedIds = new Set((acc && !acc.isAdmin ? state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept)) : state.staff).filter(s => !isNq73Contract(s)).map(s => s.id));
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
@@ -1243,24 +1307,84 @@
         const sheetName = wb.Sheets["Lich_Cong_Tac"] ? "Lich_Cong_Tac" : (wb.Sheets["LCT_Va_import_excel"] ? "LCT_Va_import_excel" : wb.SheetNames[0]);
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
         let importedDays = 0;
-        rows.slice(1).forEach(r => {
-          if (!r || !r[0]) return;
-          const iso = parseVNDateToISO(r[0]);
-          if (!iso) return;
-          const namesMain = String(r[2] || "").split(",").map(x => findStaffIdByName(x)).filter(id => id && (acc?.isAdmin || scopedIds.has(id)));
-          const dyt2Id = findStaffIdByName(r[3] || "");
-          const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
-          if (namesMain[0]) cur.main1 = namesMain[0];
-          if (namesMain[1]) cur.main2 = namesMain[1];
-          if (dyt2Id && (acc?.isAdmin || scopedIds.has(dyt2Id))) cur.dyt2 = dyt2Id;
-          const hcIds = String(r[4] || "").split(",").map(x => findStaffIdByName(x)).filter(id => id && (acc?.isAdmin || scopedIds.has(id)));
-          if (hcIds.length) {
-            cur.tasks = (cur.tasks || []).filter(t => !isHcDyt2Task(t));
-            hcIds.forEach(sid => cur.tasks.push({ id: `hc_${iso}_${sid}`, staffId: sid, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Nhập bảng tính" }));
+        if (sheetName === "LCT_Va_import_excel" && rows.length >= 9) {
+          const dateRow = rows[7] || [];
+          const colDates = {};
+          for (let c = 5; c <= 11; c++) {
+            const rawD = dateRow[c];
+            let iso = "";
+            if (typeof rawD === "number" && XLSX.SSF && XLSX.SSF.parse_date_code) {
+              const dt = XLSX.SSF.parse_date_code(rawD);
+              if (dt) iso = `${dt.y}-${String(dt.m).padStart(2,"0")}-${String(dt.d).padStart(2,"0")}`;
+            } else {
+              iso = parseVNDateToISO(rawD);
+            }
+            if (iso) colDates[c] = iso;
           }
-          state.schedule[iso] = cur;
-          importedDays++;
-        });
+          const importedSet = new Set();
+          let currentStaffId = "";
+          for (let rIdx = 8; rIdx < rows.length; rIdx += 2) {
+            const rM = rows[rIdx] || [];
+            const rA = rows[rIdx + 1] || [];
+            const nameCell = String(rM[1] || "").trim();
+            if (nameCell) currentStaffId = findStaffIdByName(nameCell);
+            if (!currentStaffId || (!acc?.isAdmin && !scopedIds.has(currentStaffId))) continue;
+            Object.entries(colDates).forEach(([cStr, iso]) => {
+              const c = Number(cStr);
+              const vM = String(rM[c] ?? "").trim();
+              const vA = String(rA[c] ?? "").trim();
+              const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
+              cur.tasks = Array.isArray(cur.tasks) ? cur.tasks.filter(t => t.staffId !== currentStaffId) : [];
+              const applySlot = (val, sessionName) => {
+                if (!val || val === "HC" || val === "RT" || val === "Lễ" || val === "Tết") return;
+                const up = val.toUpperCase();
+                if (up === "TRỰC") {
+                  if (!cur.main1 || cur.main1 === currentStaffId) cur.main1 = currentStaffId;
+                  else if (!cur.main2 || cur.main2 === currentStaffId) cur.main2 = currentStaffId;
+                } else if (up === "TRỰC ĐYT 2") {
+                  cur.dyt2 = currentStaffId;
+                } else if (up === "HC ĐYT 2") {
+                  cur.tasks.push({ id: `hc_${iso}_${currentStaffId}_${sessionName}`, staffId: currentStaffId, session: sessionName, type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Nhập Excel" });
+                } else if (up === "P") {
+                  cur.tasks.push({ id: `p_${iso}_${currentStaffId}_${sessionName}`, staffId: currentStaffId, session: sessionName, type: "Nghỉ phép", workLocation: "Không có mặt tại đơn vị", note: "" });
+                } else {
+                  const parts = val.split(" - ");
+                  const tType = parts[0] || val;
+                  const tNote = parts.slice(1).join(" - ");
+                  cur.tasks.push({ id: `imp_${iso}_${currentStaffId}_${sessionName}`, staffId: currentStaffId, session: sessionName, type: tType, workLocation: "Điểm chính", note: tNote });
+                }
+              };
+              if (vM && vM === vA && !["TRỰC","TRỰC ĐYT 2","RT"].includes(vM.toUpperCase())) {
+                applySlot(vM, "Cả ngày");
+              } else {
+                applySlot(vM, "Buổi Sáng");
+                applySlot(vA, "Buổi Chiều");
+              }
+              state.schedule[iso] = cur;
+              importedSet.add(iso);
+            });
+          }
+          importedDays = importedSet.size;
+        } else {
+          rows.slice(1).forEach(r => {
+            if (!r || !r[0]) return;
+            const iso = parseVNDateToISO(r[0]);
+            if (!iso) return;
+            const namesMain = String(r[2] || "").split(",").map(x => findStaffIdByName(x)).filter(id => id && (acc?.isAdmin || scopedIds.has(id)));
+            const dyt2Id = findStaffIdByName(r[3] || "");
+            const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
+            if (namesMain[0]) cur.main1 = namesMain[0];
+            if (namesMain[1]) cur.main2 = namesMain[1];
+            if (dyt2Id && (acc?.isAdmin || scopedIds.has(dyt2Id))) cur.dyt2 = dyt2Id;
+            const hcIds = String(r[4] || "").split(",").map(x => findStaffIdByName(x)).filter(id => id && (acc?.isAdmin || scopedIds.has(id)));
+            if (hcIds.length) {
+              cur.tasks = (cur.tasks || []).filter(t => !isHcDyt2Task(t));
+              hcIds.forEach(sid => cur.tasks.push({ id: `hc_${iso}_${sid}`, staffId: sid, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Nhập bảng tính" }));
+            }
+            state.schedule[iso] = cur;
+            importedDays++;
+          });
+        }
         saveState();
         renderAll();
         showModal("Nhập bảng tính thành công", `<p>Đã cập nhật dữ liệu cho <b>${importedDays}</b> ngày từ trang <b>${escapeHtml(sheetName)}</b>.</p>`);
