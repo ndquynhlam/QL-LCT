@@ -153,7 +153,7 @@
 
 <div id="loggedInAccountBar" class="hidden" style="background:#0b3335;color:#ecfdf5;padding:6px 14px;font-size:12px;">
   <div style="max-width:1240px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-    <div>👤 Tài khoản: <b id="barUserName" style="color:#5eead4;">—</b> • <span id="barDeptLabel">—</span></div>
+    <div>👤 Tài khoản: <b id="barUserName" style="color:#5eead4;">—</b> • <span id="barDeptLabel">—</span> • <span id="rtdbSyncBadge" class="chip chip-slate" style="font-size:11px;">RTDB: Đang kết nối...</span></div>
     <div style="display:flex;gap:6px;">
       <button type="button" class="btn btn-secondary btn-sm" id="btnChangeOwnPassword">Đổi mật khẩu</button>
       <button type="button" class="btn btn-danger btn-sm" id="btnLogoutUser">Đăng xuất</button>
@@ -444,6 +444,9 @@
   const RECOVERY_ADMIN_EMAIL = "ndquynhlam@gmail.com";
   const SESSION_AUTH_KEY = "tyt_auth_session_user_v1";
   const IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000;
+  const RTDB_BASE_URL = "https://ql-lct-tyt-default-rtdb.asia-southeast1.firebasedatabase.app";
+  const RTDB_ROOM_PATH = "ql_lct_hung_long_v1";
+  const RTDB_CLIENT_ID = "cli_" + Math.random().toString(36).slice(2, 10);
   const DEPT_ORDER = ["Ban Giám đốc","Phòng Hành chính","Phòng Dân số","Khoa Dược","Khoa Khám bệnh","Khoa Phòng bệnh","Điểm Y tế 2"];
   const POS_ORDER = {"Quyền Giám đốc":1,"Phó Giám đốc":2,"Trưởng khoa":3,"Trưởng phòng":4,"Phó Trưởng khoa":5,"Phó Trưởng phòng":6,"Phụ trách điểm":7,"Nhân viên":8};
   const CUSTOM_STAFF_ORDER = {
@@ -722,6 +725,178 @@
     window.location.href = `mailto:${RECOVERY_ADMIN_EMAIL}?subject=${subject}&body=${body}`;
   }
 
+  let rtdbEventSource = null;
+  let rtdbPollTimer = null;
+  let rtdbPushTimer = null;
+  let rtdbApplyingRemote = false;
+  let lastRtdbRev = "";
+  let lastRtdbPayloadHash = "";
+
+  function setRtdbBadge(text, cls) {
+    const el = document.getElementById("rtdbSyncBadge");
+    if (!el) return;
+    el.textContent = text;
+    el.className = `chip ${cls}`;
+  }
+
+  function buildSharedPayload() {
+    return {
+      selectedMonth: state.selectedMonth,
+      staff: state.staff,
+      leaders: state.leaders,
+      schedule: state.schedule,
+      registrations: state.registrations,
+      accountPasswords: state.accountPasswords,
+      passwordResetRequests: state.passwordResetRequests,
+      holidays: state.holidays,
+      cloud: state.cloud,
+      updatedAt: Date.now(),
+      updatedBy: state.currentUser || "guest",
+      updatedByClient: RTDB_CLIENT_ID
+    };
+  }
+
+  function computePayloadHash(p) {
+    if (!p || typeof p !== "object") return "";
+    return JSON.stringify({
+      m: p.selectedMonth || "",
+      s: p.staff || [],
+      l: p.leaders || [],
+      sc: p.schedule || {},
+      r: p.registrations || [],
+      h: p.holidays || [],
+      pr: p.passwordResetRequests || [],
+      ap: p.accountPasswords || {}
+    });
+  }
+
+  function applyRemotePayload(remote, fromStream = false) {
+    if (!remote || typeof remote !== "object") return;
+    if (remote.updatedByClient && remote.updatedByClient === RTDB_CLIENT_ID && fromStream) return;
+    const h = computePayloadHash(remote);
+    if (!h || h === lastRtdbPayloadHash) return;
+    lastRtdbPayloadHash = h;
+    lastRtdbRev = String(remote.updatedAt || Date.now());
+
+    rtdbApplyingRemote = true;
+    try {
+      if (remote.selectedMonth) state.selectedMonth = remote.selectedMonth;
+      if (Array.isArray(remote.staff) && remote.staff.length) state.staff = normalizeStaffList(remote.staff);
+      if (Array.isArray(remote.leaders) && remote.leaders.length) state.leaders = remote.leaders;
+      if (remote.schedule && typeof remote.schedule === "object") state.schedule = remote.schedule;
+      if (Array.isArray(remote.registrations)) state.registrations = remote.registrations;
+      if (Array.isArray(remote.holidays)) state.holidays = remote.holidays;
+      if (Array.isArray(remote.passwordResetRequests)) state.passwordResetRequests = remote.passwordResetRequests;
+      if (remote.accountPasswords && typeof remote.accountPasswords === "object") {
+        state.accountPasswords = Object.assign({}, state.accountPasswords, remote.accountPasswords);
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          selectedMonth: state.selectedMonth,
+          staff: state.staff,
+          leaders: state.leaders,
+          schedule: state.schedule,
+          registrations: state.registrations,
+          accountPasswords: state.accountPasswords,
+          passwordResetRequests: state.passwordResetRequests,
+          holidays: state.holidays,
+          cloud: state.cloud
+        }));
+      } catch (_) {}
+      const mp = document.getElementById("monthPicker");
+      if (mp && mp.value !== state.selectedMonth) mp.value = state.selectedMonth;
+      renderAll();
+      setRtdbBadge("RTDB: Đồng bộ trực tiếp", "chip-emerald");
+    } finally {
+      rtdbApplyingRemote = false;
+    }
+  }
+
+  async function pushStateToRtdbNow() {
+    const payload = buildSharedPayload();
+    const h = computePayloadHash(payload);
+    lastRtdbPayloadHash = h;
+    lastRtdbRev = String(payload.updatedAt);
+    const url = `${RTDB_BASE_URL}/${RTDB_ROOM_PATH}.json`;
+    try {
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        state.cloud.connected = true;
+        setRtdbBadge("RTDB: Đã lưu trực tiếp", "chip-emerald");
+      } else {
+        setRtdbBadge("RTDB: Lỗi ghi (" + res.status + ")", "chip-rose");
+      }
+    } catch (_) {
+      setRtdbBadge("RTDB: Ngoại tuyến (lưu máy)", "chip-amber");
+    }
+  }
+
+  function schedulePushStateToRtdb() {
+    if (rtdbApplyingRemote) return;
+    setRtdbBadge("RTDB: Đang đồng bộ...", "chip-amber");
+    if (rtdbPushTimer) clearTimeout(rtdbPushTimer);
+    rtdbPushTimer = setTimeout(() => { pushStateToRtdbNow(); }, 350);
+  }
+
+  async function pullStateFromRtdbOnce(fromStream = false) {
+    const url = `${RTDB_BASE_URL}/${RTDB_ROOM_PATH}.json?t=${Date.now()}`;
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) setRtdbBadge("RTDB: Chặn quyền đọc", "chip-rose");
+        return;
+      }
+      const data = await res.json();
+      if (data && typeof data === "object") {
+        applyRemotePayload(data, fromStream);
+        state.cloud.connected = true;
+        setRtdbBadge("RTDB: Đồng bộ trực tiếp", "chip-emerald");
+      } else if (data === null) {
+        // Seed cloud on first empty room if local has data
+        setRtdbBadge("RTDB: Đang khởi tạo...", "chip-amber");
+        await pushStateToRtdbNow();
+      }
+    } catch (_) {
+      setRtdbBadge("RTDB: Ngoại tuyến (lưu máy)", "chip-amber");
+    }
+  }
+
+  function startRealtimeRtdbSync() {
+    pullStateFromRtdbOnce(false);
+    if (typeof EventSource !== "undefined") {
+      try {
+        if (rtdbEventSource) rtdbEventSource.close();
+        const es = new EventSource(`${RTDB_BASE_URL}/${RTDB_ROOM_PATH}.json`);
+        es.addEventListener("put", (ev) => {
+          try {
+            const msg = JSON.parse(ev.data || "{}");
+            if (msg.path === "/" && msg.data && typeof msg.data === "object") {
+              applyRemotePayload(msg.data, true);
+            } else if (msg.path && msg.path !== "/") {
+              pullStateFromRtdbOnce(true);
+            }
+          } catch (_) {}
+        });
+        es.addEventListener("patch", () => { pullStateFromRtdbOnce(true); });
+        es.onerror = () => {
+          setRtdbBadge("RTDB: Đang kết nối lại...", "chip-amber");
+        };
+        rtdbEventSource = es;
+      } catch (_) {}
+    }
+    if (rtdbPollTimer) clearInterval(rtdbPollTimer);
+    rtdbPollTimer = setInterval(() => {
+      if (!document.hidden) pullStateFromRtdbOnce(true);
+    }, 5000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) pullStateFromRtdbOnce(true);
+    });
+  }
+
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
@@ -737,6 +912,7 @@
       }));
       captureRecoveryIndexHtml();
     } catch (_) {}
+    schedulePushStateToRtdb();
   }
 
   function loadState() {
@@ -1095,7 +1271,7 @@
     rows.push(["TRẠM Y TẾ", "", "", "", "", "Độc lập - Tự do - Hạnh phúc", "", "", "", "", "", ""]);
     rows.push(["", "", "", "", "", "", "", "", "", "", "", "", ""]);
     rows.push([`LỊCH CÔNG TÁC TUẦN ${titleWeekNo}`, "", "", "", "", "", "", "", "", "", "", ""]);
-    rows.push([`TỪ ${rangeLabel}`, "", "", "", "", "", "", "", "", "", "", ""]);
+    rows.push([`Từ ngày ${formatVNDate(dates[0])} đến ngày ${formatVNDate(dates[dates.length - 1])}`, "", "", "", "", "", "", "", "", "", "", ""]);
     rows.push(["", "", "", "", "", "", "", "", "", "", "", "", ""]);
 
     const dayHeaders = dates.map(iso => getDayOfWeekInfo(iso).label.toUpperCase());
@@ -1162,7 +1338,7 @@
         mRow.push(mVal);
         aRow.push(aVal);
 
-        const canMerge = mVal === aVal && mVal !== "TRỰC" && mVal !== "TRỰC ĐYT 2" && mVal !== "RT";
+        const canMerge = mVal === aVal;
         if (canMerge) {
           merges.push({ s: { r: rMorning, c: col }, e: { r: rAfternoon, c: col } });
         }
@@ -1932,7 +2108,9 @@
       e.target.value = "";
     };
     document.getElementById("btnExportJson").onclick = exportJsonBackup;
-    document.getElementById("btnImportJsonTrigger").onclick = () => document.getElementById("inputJsonFile").click();
+    const impJsonBtn = document.getElementById("btnImportJsonTrigger");
+    if (impJsonBtn) impJsonBtn.onclick = () => document.getElementById("inputJsonFile").click();
+    const _impJsonBtn = document.getElementById("btnImportJsonTrigger"); if (_impJsonBtn) _impJsonBtn.onclick = () => document.getElementById("inputJsonFile").click();
     document.getElementById("inputJsonFile").onchange = e => {
       const f = e.target.files && e.target.files[0];
       if (f) importJsonBackupFile(f);
@@ -1970,6 +2148,7 @@
   captureRecoveryIndexHtml();
   bindEvents();
   renderAll();
+  startRealtimeRtdbSync();
 })();
 </script>
 </body>
