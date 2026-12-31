@@ -193,9 +193,8 @@
         <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:6px 10px;border:1px solid var(--slate-300);border-radius:8px;cursor:pointer;">
           <input type="checkbox" id="chkOnlyWarnings" /> Chỉ ngày có cảnh báo
         </label>
-        <button type="button" class="btn btn-primary btn-sm" id="btnExportExcel">Xuất bảng tính tháng</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btnExportExcelWeek">Xuất bảng tính tuần</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btnImportExcelTrigger">Nhập bảng tính</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnExportFileMenu">Xuất file</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnImportExcelTrigger">Nhập file</button>
         <input type="file" id="inputExcelFile" accept=".xlsx,.xls" class="hidden" />
       </div>
 
@@ -217,7 +216,6 @@
           <button type="button" class="btn btn-danger btn-sm" id="btnClearHcDyt2">Xoá HC ĐYT 2</button>
           <button type="button" class="btn btn-primary btn-sm" id="btnAdminAssignTask">Xếp công tác riêng</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnExportJson">Xuất sao lưu</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btnImportJsonTrigger">Nhập sao lưu</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnManageHolidays">Ngày Lễ/Tết</button>
         </div>
         <input type="file" id="inputJsonFile" accept=".json,application/json" class="hidden" />
@@ -255,9 +253,13 @@
         <datalist id="regSubmitterDatalist"></datalist>
         <div style="font-size:11.5px;color:var(--teal-700);margin-top:4px;" id="regAccountScopeHint"></div>
       </div>
-      <div class="form-group">
+      <div class="form-group" style="position:relative;">
         <label class="form-label">Nhân sự được đăng ký *</label>
-        <input type="text" class="form-control" id="regStaffInput" list="regStaffDatalist" placeholder="Gõ họ tên hoặc chọn từ danh sách..." />
+        <div style="display:flex;gap:6px;">
+          <input type="text" class="form-control" id="regStaffInput" autocomplete="off" placeholder="Gõ họ tên hoặc nhấn để chọn từ danh sách..." />
+          <button type="button" class="btn btn-secondary btn-sm" id="btnToggleRegStaffDropdown" aria-label="Mở danh sách nhân sự">▼</button>
+        </div>
+        <div id="regStaffDropdownList" class="hidden" style="position:absolute;left:0;right:0;top:100%;z-index:60;background:#fff;border:1px solid var(--teal-700);border-radius:10px;max-height:220px;overflow-y:auto;box-shadow:0 8px 20px rgba(15,23,42,.16);margin-top:4px;"></div>
         <datalist id="regStaffDatalist"></datalist>
         <input type="hidden" id="regStaffSelect" />
         <div style="font-size:11.5px;color:var(--slate-500);margin-top:4px;" id="regStaffScopeHint">Có thể gõ tên để tìm nhanh hoặc chọn trực tiếp từ danh sách cuộn.</div>
@@ -378,7 +380,13 @@
       </div>
     </div>
     <div class="card">
-      <div class="card-title">Thống Kê Nhân Sự Có Mặt Tại 2 Trụ Sở Theo Ngày</div>
+      <div class="card-title">
+        <span>Thống Kê Nhân Sự Có Mặt Tại 2 Trụ Sở Theo Ngày</span>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <input type="date" class="form-control" id="presenceDatePicker" style="width:auto;padding:5px 9px;font-size:12.5px;" />
+          <button type="button" class="btn btn-secondary btn-sm" id="btnPresenceShowAll">Tất cả ngày</button>
+        </div>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -510,7 +518,7 @@
     selectedMonth: getTodayISO().slice(0, 7),
     filterStaffId: "ALL",
     onlyWarnings: false,
-    staff: JSON.parse(JSON.stringify(DEFAULT_STAFF)),
+    staff: normalizeStaffList(DEFAULT_STAFF),
     leaders: JSON.parse(JSON.stringify(DEFAULT_LEADERS)),
     schedule: {},
     registrations: [],
@@ -559,10 +567,29 @@
     return { ok: true, msg: "" };
   }
 
+  const CUSTOM_STAFF_PRIORITY = [
+    "bình","linh",
+    "trân","lang","lam",
+    "anh","ngọc","hằng","nhung","tuyền",
+    "dung","ý","thảo","bích",
+    "nuôi","an","vân","ánh","giang","nghị","thủy",
+    "loan","hường","liên","vạn","mẩn","tuấn","hà"
+  ];
+  function getCustomStaffRank(name) {
+    const clean = String(name || "").trim().toLowerCase();
+    const parts = clean.split(/\s+/);
+    const lastWord = parts[parts.length - 1] || "";
+    const idxExact = CUSTOM_STAFF_PRIORITY.indexOf(lastWord);
+    if (idxExact !== -1) return idxExact;
+    const idxSub = CUSTOM_STAFF_PRIORITY.findIndex(k => clean.includes(k));
+    return idxSub !== -1 ? idxSub + 100 : 999;
+  }
   function normalizeStaffList(list) {
     return [...(list || [])].sort((a, b) => {
       const da = DEPT_ORDER.indexOf(a.dept), db = DEPT_ORDER.indexOf(b.dept);
       if ((da === -1 ? 99 : da) !== (db === -1 ? 99 : db)) return (da === -1 ? 99 : da) - (db === -1 ? 99 : db);
+      const ra = getCustomStaffRank(a.name), rb = getCustomStaffRank(b.name);
+      if (ra !== rb) return ra - rb;
       const pa = POS_ORDER[a.position] || 99, pb = POS_ORDER[b.position] || 99;
       if (pa !== pb) return pa - pb;
       return String(a.name).localeCompare(String(b.name), "vi");
@@ -578,6 +605,34 @@
     return state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept));
   }
 
+  function renderRegStaffDropdown(filterText) {
+    const box = document.getElementById("regStaffDropdownList");
+    if (!box) return;
+    const allowed = getAllowedStaffForRegistration();
+    const q = String(filterText || "").trim().toLowerCase();
+    const matches = allowed.filter(s => !q || `${s.name} ${s.dept} ${s.title}`.toLowerCase().includes(q));
+    if (!matches.length) {
+      box.innerHTML = `<div style="padding:10px 12px;color:var(--slate-500);font-size:13px;">Không tìm thấy nhân sự phù hợp.</div>`;
+      return;
+    }
+    box.innerHTML = matches.map(s => `
+      <button type="button" data-pick-staff-id="${s.id}" data-pick-staff-label="${escapeHtml(s.name)} (${escapeHtml(s.dept)})"
+        style="display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;padding:9px 12px;border:none;border-bottom:1px solid var(--slate-100);background:#fff;cursor:pointer;font-size:13px;">
+        <span><b>${escapeHtml(s.name)}</b> <small style="color:var(--slate-500);">• ${escapeHtml(s.title)}</small></span>
+        <span class="chip chip-sky">${escapeHtml(s.dept)}</span>
+      </button>
+    `).join("");
+    box.querySelectorAll("[data-pick-staff-id]").forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.getAttribute("data-pick-staff-id");
+        const label = btn.getAttribute("data-pick-staff-label");
+        document.getElementById("regStaffInput").value = label;
+        document.getElementById("regStaffSelect").value = id;
+        box.classList.add("hidden");
+      };
+    });
+  }
+
   function refreshRegDatalists() {
     const subDl = document.getElementById("regSubmitterDatalist");
     if (subDl) {
@@ -588,6 +643,7 @@
     if (stDl) {
       stDl.innerHTML = allowed.map(s => `<option value="${escapeHtml(s.name)} (${escapeHtml(s.dept)})" data-id="${s.id}"></option>`).join("");
     }
+    renderRegStaffDropdown(document.getElementById("regStaffInput")?.value || "");
     const acc = getCurrentAccount();
     const submitterName = String(document.getElementById("regSubmitterNameInput")?.value || "").trim().toLowerCase();
     const regType = String(document.getElementById("regTypeSelect")?.value || "").trim();
@@ -775,7 +831,11 @@
 
   function autoGenerateHcDyt2ForDates(dates, onlyEmpty) {
     const eligible = state.staff.filter(s => !s.isAdminOnly);
-    const docPool = eligible.filter(s => isClinicalLeadTitle(s.title));
+    const priorityDocs = eligible.filter(s => {
+      const n = String(s.name || "").toLowerCase();
+      return s.title === "Bác sĩ" && (n.includes("nuôi") || n.includes("an"));
+    });
+    const fallbackDocPool = eligible.filter(s => isClinicalLeadTitle(s.title));
     const nursePool = eligible.filter(s => isNurseOrMidwifeTitle(s.title));
     const hcCount = {};
     eligible.forEach(s => { hcCount[s.id] = 0; });
@@ -790,12 +850,12 @@
       if (!onlyEmpty) cur.tasks = cur.tasks.filter(t => !isHcDyt2Task(t));
 
       const dutyIds = new Set([cur.main1, cur.main2, cur.dyt2].filter(Boolean));
-      const pick = (pool) => pool
+      const pickBalanced = (pool) => pool
         .filter(s => !dutyIds.has(s.id) && !isStaffUnavailableForDuty(iso, s.id))
         .sort((a, b) => (hcCount[a.id] || 0) - (hcCount[b.id] || 0))[0];
 
-      const doc = pick(docPool) || docPool[0];
-      const nurse = pick(nursePool) || nursePool[0];
+      const doc = pickBalanced(priorityDocs) || pickBalanced(fallbackDocPool) || fallbackDocPool[0];
+      const nurse = pickBalanced(nursePool) || nursePool[0];
       [doc, nurse].filter(Boolean).forEach(st => {
         cur.tasks.push({ id: `hc_${iso}_${st.id}`, staffId: st.id, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Hành chính Điểm Y tế 2" });
         hcCount[st.id] = (hcCount[st.id] || 0) + 1;
@@ -1254,7 +1314,7 @@
             <td>${getStaffById(e.dyt2)?.name ? `<span class="chip chip-sky">${escapeHtml(getStaffById(e.dyt2).name)}</span>` : "—"}</td>
             <td>${hol ? `<span class="chip chip-amber">Nghỉ lễ</span>` : (hc.map(n => `<span class="chip chip-hc-dyt2">${escapeHtml(n)}</span>`).join("") || "—")}</td>
             <td>${off.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("") || "—"}</td>
-            <td>${(e.tasks || []).map(t => `<div><span class="chip chip-amber">${escapeHtml(getStaffById(t.staffId)?.name || "")}</span> ${escapeHtml(t.session)}: ${escapeHtml(t.type)}</div>`).join("") || "—"}</td>
+            <td>${(e.tasks || []).filter(t => !isHcDyt2Task(t)).map(t => `<div><span class="chip chip-amber">${escapeHtml(getStaffById(t.staffId)?.name || "")}</span> ${escapeHtml(t.session)}: ${escapeHtml(t.type)}</div>`).join("") || "—"}</td>
             <td>${warns.length ? warns.map(w => `<span class="chip chip-rose">${escapeHtml(w)}</span>`).join("") : `<span class="chip chip-emerald">Đạt</span>`}</td>
           </tr>`;
         }
@@ -1279,13 +1339,16 @@
           else mainPresent.push(s.name);
         }
       });
-      presenceHtml += `<tr class="${hol ? "holiday-row" : (getDayOfWeekInfo(iso).isWeekend ? "weekend-row" : "")}">
-        <td class="sticky-name-col"><b>${formatVNDate(iso)}</b>${hol ? `<br><span class="chip chip-amber">${escapeHtml(hol.name)}</span>` : ""}</td>
-        <td>${getDayOfWeekInfo(iso).label}</td>
-        <td><span class="chip chip-teal">${mainPresent.length} người</span> ${mainPresent.slice(0,5).map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("")}${mainPresent.length > 5 ? ` <small>+${mainPresent.length - 5}</small>` : ""}</td>
-        <td><span class="chip chip-sky">${dyt2Present.length} người</span> ${dyt2Present.slice(0,5).map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("")}${dyt2Present.length > 5 ? ` <small>+${dyt2Present.length - 5}</small>` : ""}</td>
-        <td>${absentNames.length ? absentNames.map(n => `<span class="chip chip-rose">${escapeHtml(n)}</span>`).join("") : "—"}</td>
-      </tr>`;
+      const pickedPresenceDate = document.getElementById("presenceDatePicker")?.value || "";
+      if (!pickedPresenceDate || pickedPresenceDate === iso) {
+        presenceHtml += `<tr class="${hol ? "holiday-row" : (getDayOfWeekInfo(iso).isWeekend ? "weekend-row" : "")}">
+          <td class="sticky-name-col"><b>${formatVNDate(iso)}</b>${hol ? `<br><span class="chip chip-amber">${escapeHtml(hol.name)}</span>` : ""}</td>
+          <td>${getDayOfWeekInfo(iso).label}</td>
+          <td><span class="chip chip-teal">${mainPresent.length} người</span> ${mainPresent.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("")}</td>
+          <td><span class="chip chip-sky">${dyt2Present.length} người</span> ${dyt2Present.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("")}</td>
+          <td>${absentNames.length ? absentNames.map(n => `<span class="chip chip-rose">${escapeHtml(n)}</span>`).join("") : "—"}</td>
+        </tr>`;
+      }
     });
     document.getElementById("scheduleBody").innerHTML = schedHtml;
     document.getElementById("presenceTableBody").innerHTML = presenceHtml;
@@ -1308,7 +1371,7 @@
         <td class="sticky-name-col"><b>${escapeHtml(s.name)}</b></td>
         <td>${i + 1}</td>
         <td><span class="chip chip-sky">${escapeHtml(s.dept)}</span></td>
-        <td><span class="chip ${s.workLocation === "Điểm Y tế 2" ? "chip-hc-dyt2" : "chip-teal"}">${escapeHtml(s.workLocation)}</span></td>
+        <td><span class="chip ${s.workLocation === "Linh động 2 trụ sở" ? "chip-violet" : (s.workLocation === "Điểm Y tế 2" ? "chip-hc-dyt2" : "chip-teal")}">${escapeHtml(s.workLocation === "Linh động 2 trụ sở" ? "Linh động 2 trụ sở" : "Cố định " + s.workLocation)}</span></td>
         <td>${escapeHtml(s.position)}</td>
         <td><span class="chip ${titleCls}">${escapeHtml(s.title)}</span></td>
         <td><span class="chip chip-slate">${escapeHtml(s.contract)}</span></td>
@@ -1472,7 +1535,33 @@
 
     document.getElementById("regSubmitterNameInput").oninput = () => refreshRegDatalists();
     document.getElementById("regTypeSelect").onchange = () => refreshRegDatalists();
-    document.getElementById("regStaffInput").oninput = () => resolveRegStaffIdFromInput();
+    document.getElementById("regStaffInput").oninput = e => {
+      resolveRegStaffIdFromInput();
+      renderRegStaffDropdown(e.target.value);
+      document.getElementById("regStaffDropdownList").classList.remove("hidden");
+    };
+    document.getElementById("regStaffInput").onfocus = e => {
+      renderRegStaffDropdown(e.target.value);
+      document.getElementById("regStaffDropdownList").classList.remove("hidden");
+    };
+    document.getElementById("btnToggleRegStaffDropdown").onclick = () => {
+      const box = document.getElementById("regStaffDropdownList");
+      renderRegStaffDropdown(document.getElementById("regStaffInput").value);
+      box.classList.toggle("hidden");
+    };
+    document.addEventListener("click", ev => {
+      const box = document.getElementById("regStaffDropdownList");
+      const inp = document.getElementById("regStaffInput");
+      const btn = document.getElementById("btnToggleRegStaffDropdown");
+      if (box && !box.contains(ev.target) && ev.target !== inp && ev.target !== btn) {
+        box.classList.add("hidden");
+      }
+    });
+    document.getElementById("presenceDatePicker").onchange = () => renderAll();
+    document.getElementById("btnPresenceShowAll").onclick = () => {
+      document.getElementById("presenceDatePicker").value = "";
+      renderAll();
+    };
 
     document.getElementById("btnAutoScheduleWeek").onclick = () => { autoGenerateScheduleForDates(getSelectedWeekDates(), false); saveState(); renderAll(); };
     document.getElementById("btnFillEmptyWeek").onclick = () => { autoGenerateScheduleForDates(getSelectedWeekDates(), true); saveState(); renderAll(); };
@@ -1551,8 +1640,46 @@
 
     document.getElementById("btnChangeOwnPassword").onclick = openChangeOwnPasswordModal;
     document.getElementById("btnAdminManagePasswords").onclick = openAdminManagePasswordsModal;
-    document.getElementById("btnExportExcel").onclick = () => exportScheduleExcel("month");
-    document.getElementById("btnExportExcelWeek").onclick = () => exportScheduleExcel("week");
+    document.getElementById("btnExportFileMenu").onclick = () => {
+      const defMon = `${state.selectedMonth}-01`;
+      const dow = getDayOfWeekInfo(defMon).dow;
+      const defaultMonDate = addDaysISO(defMon, dow === 0 ? -6 : 1 - dow);
+      showModal("Tùy Chọn Xuất File Lịch", `
+        <div class="form-group">
+          <label class="form-label">1. Xuất file tháng bất kỳ</label>
+          <div style="display:flex;gap:8px;">
+            <input type="month" class="form-control" id="exportMonthInput" value="${state.selectedMonth}" />
+            <button type="button" class="btn btn-primary btn-sm" id="btnConfirmExportMonth">Xuất tháng</button>
+          </div>
+        </div>
+        <div class="form-group" style="border-top:1px solid var(--slate-200);padding-top:10px;">
+          <label class="form-label">2. Xuất file tuần (Thứ 2 – Chủ nhật bất kỳ)</label>
+          <div style="display:flex;gap:8px;">
+            <input type="date" class="form-control" id="exportWeekStartInput" value="${defaultMonDate}" />
+            <button type="button" class="btn btn-primary btn-sm" id="btnConfirmExportWeek">Xuất tuần</button>
+          </div>
+          <div style="font-size:11.5px;color:var(--slate-500);margin-top:4px;">Hệ thống tự căn đúng 7 ngày từ Thứ 2 đến Chủ nhật chứa ngày bạn chọn.</div>
+        </div>
+      `);
+      document.getElementById("btnConfirmExportMonth").onclick = () => {
+        const ym = document.getElementById("exportMonthInput").value;
+        if (ym) state.selectedMonth = ym;
+        document.getElementById("monthPicker").value = state.selectedMonth;
+        closeModal();
+        exportScheduleExcel("month");
+      };
+      document.getElementById("btnConfirmExportWeek").onclick = () => {
+        const anchor = document.getElementById("exportWeekStartInput").value;
+        if (anchor) {
+          const d0 = getDayOfWeekInfo(anchor).dow;
+          const mon = addDaysISO(anchor, d0 === 0 ? -6 : 1 - d0);
+          document.getElementById("adminWeekAnchorInput").value = mon;
+          updateWeekRangeBadge();
+        }
+        closeModal();
+        exportScheduleExcel("week");
+      };
+    };
     document.getElementById("btnImportExcelTrigger").onclick = () => document.getElementById("inputExcelFile").click();
     document.getElementById("inputExcelFile").onchange = e => {
       const f = e.target.files && e.target.files[0];
