@@ -986,7 +986,7 @@
         <div class="form-group"><label class="form-label">Buổi *</label><select class="form-control" id="assignSession"><option>Cả ngày</option><option>Buổi Sáng</option><option>Buổi Chiều</option></select></div>
       </div>
       <div class="row-2">
-        <div class="form-group"><label class="form-label">Nội dung *</label><select class="form-control" id="assignType"><option>Họp</option><option>Tập huấn</option><option>Học</option><option>Tiêm ngừa</option><option>Công tác ngoài</option><option>Nghỉ phép</option><option>Nghỉ bù</option><option>Khác</option></select></div>
+        <div class="form-group"><label class="form-label">Nội dung *</label><select class="form-control" id="assignType"><option>Trực điểm chính</option><option>Trực ĐYT 2</option><option>HC ĐYT 2</option><option>Họp</option><option>Tập huấn</option><option>Học</option><option>Tiêm ngừa</option><option>Công tác ngoài</option><option>Nghỉ phép</option><option>Nghỉ bù</option><option>Khác</option></select></div>
         <div class="form-group"><label class="form-label">Trụ sở</label><select class="form-control" id="assignLoc"><option>Điểm chính</option><option>Điểm Y tế 2</option><option>Không có mặt tại đơn vị</option></select></div>
       </div>
       <div class="form-group"><label class="form-label">Ghi chú</label><input type="text" class="form-control" id="assignNote" placeholder="Chi tiết nội dung công tác..." /></div>
@@ -1003,7 +1003,17 @@
       const cur = state.schedule[iso] || { main1:"", main2:"", dyt2:"", tasks:[] };
       cur.tasks = Array.isArray(cur.tasks) ? cur.tasks : [];
       ids.forEach((sid, idx) => {
-        cur.tasks.push({ id: `adm_${Date.now()}_${idx}`, staffId: sid, session, type, workLocation, note });
+        if (type === "Trực điểm chính") {
+          if (!cur.main1 || cur.main1 === sid) cur.main1 = sid;
+          else if (!cur.main2 || cur.main2 === sid) cur.main2 = sid;
+          else cur.main2 = sid;
+        } else if (type === "Trực ĐYT 2") {
+          cur.dyt2 = sid;
+        } else if (type === "HC ĐYT 2") {
+          cur.tasks.push({ id: `hc_${Date.now()}_${idx}`, staffId: sid, session, type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: note || "Hành chính Điểm Y tế 2" });
+        } else {
+          cur.tasks.push({ id: `adm_${Date.now()}_${idx}`, staffId: sid, session, type, workLocation, note });
+        }
       });
       state.schedule[iso] = cur;
       saveState();
