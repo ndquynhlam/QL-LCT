@@ -1044,36 +1044,168 @@
     };
   }
 
+  function getISOWeekNumber(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    const dayNum = dt.getUTCDay() || 7;
+    dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+    return Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+  }
+
   function exportScheduleExcel(mode = "month") {
     if (typeof XLSX === "undefined") {
       return showModal("Thiếu thư viện", "<p>Không tải được thư viện xuất bảng tính.</p>");
     }
     const acc = getCurrentAccount();
     const dates = mode === "week" ? getSelectedWeekDates() : getMonthDates(state.selectedMonth);
-    const scopedStaff = acc && !acc.isAdmin ? state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept)) : state.staff;
-    const scopedIds = new Set(scopedStaff.map(s => s.id));
+    const scopedStaff = acc && !acc.isAdmin
+      ? state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept))
+      : state.staff;
 
-    const lctRows = [["Ngày","Thứ","Trực Điểm Chính (24/24)","Trực ĐYT 2 (24/24)","HC ĐYT 2","Ra trực","Lịch Công Tác","Cảnh báo"]];
-    dates.forEach(iso => {
+    const firstDate = dates[0];
+    const lastDate = dates[dates.length - 1];
+    const weekNo = getISOWeekNumber(firstDate);
+    const totalCols = 3 + dates.length;
+
+    const aoa = [
+      ["UBND XÃ HƯNG LONG"],
+      ["TRẠM Y TẾ XÃ HƯNG LONG"],
+      ["LỊCH TRỰC & LỊCH CÔNG TÁC"],
+      [`TUẦN ${weekNo}`],
+      [`Từ ngày ${formatVNDate(firstDate)} đến ngày ${formatVNDate(lastDate)}`],
+      [],
+      ["STT", "Họ và tên", "Buổi", ...dates.map(iso => {
+        const dow = getDayOfWeekInfo(iso);
+        const shortDow = dow.dow === 0 ? "CN" : `T${dow.dow + 1}`;
+        return `${shortDow}
+${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+      })]
+    ];
+
+    const merges = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: Math.max(totalCols - 1, 3) } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: Math.max(totalCols - 1, 3) } },
+      { s: { r: 2, c: 0 }, e: { r: 2, c: Math.max(totalCols - 1, 3) } },
+      { s: { r: 3, c: 0 }, e: { r: 3, c: Math.max(totalCols - 1, 3) } },
+      { s: { r: 4, c: 0 }, e: { r: 4, c: Math.max(totalCols - 1, 3) } }
+    ];
+
+    function getCellVal(staff, iso, sessionName) {
       const e = state.schedule[iso] || {};
       const prev = state.schedule[addDaysISO(iso, -1)] || {};
-      const mainNames = [e.main1, e.main2].filter(id => acc?.isAdmin || scopedIds.has(id)).map(id => getStaffById(id)?.name).filter(Boolean).join(", ");
-      const dyt2Name = (acc?.isAdmin || scopedIds.has(e.dyt2)) ? (getStaffById(e.dyt2)?.name || "") : "";
-      const hcNames = (e.tasks || []).filter(t => isHcDyt2Task(t) && (acc?.isAdmin || scopedIds.has(t.staffId))).map(t => getStaffById(t.staffId)?.name).filter(Boolean).join(", ");
-      const offNames = [prev.main1, prev.main2, prev.dyt2].filter(id => acc?.isAdmin || scopedIds.has(id)).map(id => getStaffById(id)?.name).filter(Boolean).join(", ");
-      const taskText = (e.tasks || []).filter(t => acc?.isAdmin || scopedIds.has(t.staffId)).map(t => `${getStaffById(t.staffId)?.name || ""} (${t.session}: ${t.type})`).join("; ");
-      const warns = evaluateDayWarnings(iso).join("; ");
-      lctRows.push([formatVNDate(iso), getDayOfWeekInfo(iso).label, mainNames, dyt2Name, hcNames, offNames, taskText, warns]);
+      const hol = getHolidayInfo(iso);
+      const dow = getDayOfWeekInfo(iso);
+
+      if (hol) {
+        const hName = String(hol.name || "").toLowerCase();
+        return hName.includes("tết") ? "Tết" : "Lễ";
+      }
+      if (e.main1 === staff.id || e.main2 === staff.id) return "TRỰC";
+      if (e.dyt2 === staff.id) return "TRỰC ĐYT 2";
+      if (prev.main1 === staff.id || prev.main2 === staff.id || prev.dyt2 === staff.id) return "RT";
+
+      const dayTasks = (e.tasks || []).filter(t => t.staffId === staff.id && (t.session === "Cả ngày" || t.session === sessionName));
+      if (dayTasks.length) {
+        const hcTask = dayTasks.find(isHcDyt2Task);
+        if (hcTask) return "HC ĐYT 2";
+        const leaveTask = dayTasks.find(t => String(t.type || "").toLowerCase().includes("nghỉ phép"));
+        if (leaveTask) return "P";
+        return dayTasks.map(t => t.type).join(", ");
+      }
+
+      if (dow.isWeekend) return "";
+      return "HC";
+    }
+
+    let rowIdx = 7;
+    scopedStaff.forEach((s, idx) => {
+      const rSang = [idx + 1, s.name, "Sáng"];
+      const rChieu = ["", "", "Chiều"];
+      dates.forEach(iso => {
+        rSang.push(getCellVal(s, iso, "Buổi Sáng"));
+        rChieu.push(getCellVal(s, iso, "Buổi Chiều"));
+      });
+      aoa.push(rSang, rChieu);
+
+      merges.push({ s: { r: rowIdx, c: 0 }, e: { r: rowIdx + 1, c: 0 } });
+      merges.push({ s: { r: rowIdx, c: 1 }, e: { r: rowIdx + 1, c: 1 } });
+
+      dates.forEach((iso, dIdx) => {
+        const c = 3 + dIdx;
+        if (rSang[c] === rChieu[c]) {
+          merges.push({ s: { r: rowIdx, c }, e: { r: rowIdx + 1, c } });
+        }
+      });
+      rowIdx += 2;
     });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!merges"] = merges;
+
+    const borderThin = {
+      top: { style: "thin", color: { rgb: "CBD5E1" } },
+      bottom: { style: "thin", color: { rgb: "CBD5E1" } },
+      left: { style: "thin", color: { rgb: "CBD5E1" } },
+      right: { style: "thin", color: { rgb: "CBD5E1" } }
+    };
+
+    for (let r = 0; r < aoa.length; r++) {
+      for (let c = 0; c < totalCols; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (!ws[addr]) ws[addr] = { t: "s", v: "" };
+        const val = String(ws[addr].v || "").trim();
+
+        if (r <= 4) {
+          ws[addr].s = {
+            font: { name: "Arial", sz: r === 2 ? 14 : 11, bold: r <= 3, color: { rgb: r === 3 ? "0F766E" : "0F172A" } },
+            alignment: { horizontal: "center", vertical: "center" }
+          };
+        } else if (r === 6) {
+          const isWk = c >= 3 && getDayOfWeekInfo(dates[c - 3]).isWeekend;
+          ws[addr].s = {
+            font: { name: "Arial", sz: 10, bold: true, color: { rgb: "0F172A" } },
+            fill: { fgColor: { rgb: isWk ? "FEF08A" : "E2E8F0" } },
+            alignment: { horizontal: "center", vertical: "center", wrapText: true },
+            border: borderThin
+          };
+        } else if (r >= 7) {
+          const isWk = c >= 3 && getDayOfWeekInfo(dates[c - 3]).isWeekend;
+          let bg = isWk ? "FEFCE8" : "FFFFFF";
+          let fg = "0F172A";
+          let bold = false;
+
+          if (val === "TRỰC") { bg = "CCFBF1"; fg = "0F3D3E"; bold = true; }
+          else if (val === "TRỰC ĐYT 2") { bg = "E0F2FE"; fg = "0369A1"; bold = true; }
+          else if (val === "HC ĐYT 2") { bg = "CFFAFE"; fg = "0E7490"; bold = true; }
+          else if (val === "RT") { bold = true; bg = isWk ? "FEFCE8" : "FFFFFF"; }
+          else if (val === "P" || val === "Lễ" || val === "Tết") { bold = true; }
+
+          ws[addr].s = {
+            font: { name: "Arial", sz: 10, bold, color: { rgb: fg } },
+            fill: { fgColor: { rgb: bg } },
+            alignment: { horizontal: c === 1 ? "left" : "center", vertical: "center", wrapText: true },
+            border: borderThin
+          };
+        }
+      }
+    }
+
+    ws["!cols"] = [
+      { wch: 6 },
+      { wch: 24 },
+      { wch: 8 },
+      ...dates.map(() => ({ wch: 13 }))
+    ];
+
     const staffRows = [["Mã","Họ và tên","Chức vụ","Chức danh","Đơn vị","Trụ sở","Hợp đồng","Chế độ Hành chính"]];
     scopedStaff.forEach(s => staffRows.push([s.id, s.name, s.position, s.title, s.dept, s.workLocation, s.contract, s.isAdminOnly ? "Có" : "Không"]));
+    const wsStaff = XLSX.utils.aoa_to_sheet(staffRows);
 
     const wb = XLSX.utils.book_new();
-    const wsLct = XLSX.utils.aoa_to_sheet(lctRows);
-    const wsStaff = XLSX.utils.aoa_to_sheet(staffRows);
-    XLSX.utils.book_append_sheet(wb, wsLct, "Lich_Cong_Tac");
+    XLSX.utils.book_append_sheet(wb, ws, "LCT_Va_import_excel");
     XLSX.utils.book_append_sheet(wb, wsStaff, "DS_Nhan_Su");
-    const suffix = mode === "week" ? `Tuan_${dates[0]}` : state.selectedMonth;
+    const suffix = mode === "week" ? `Tuan_${weekNo}_${firstDate}` : state.selectedMonth;
     XLSX.writeFile(wb, `Lich_Truc_Cong_Tac_${suffix}.xlsx`);
   }
 
@@ -1687,7 +1819,8 @@
       e.target.value = "";
     };
     document.getElementById("btnExportJson").onclick = exportJsonBackup;
-    document.getElementById("btnImportJsonTrigger").onclick = () => document.getElementById("inputJsonFile").click();
+    const btnImportJsonTrigger = document.getElementById("btnImportJsonTrigger");
+    if (btnImportJsonTrigger) btnImportJsonTrigger.onclick = () => document.getElementById("inputJsonFile").click();
     document.getElementById("inputJsonFile").onchange = e => {
       const f = e.target.files && e.target.files[0];
       if (f) importJsonBackupFile(f);
