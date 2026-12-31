@@ -232,6 +232,7 @@
               <th>Ra trực</th>
               <th>Lịch Công Tác (Sáng / Chiều)</th>
               <th>Cảnh báo</th>
+              <th class="admin-col hidden">Thao tác</th>
             </tr>
           </thead>
           <tbody id="scheduleBody"></tbody>
@@ -1149,6 +1150,126 @@
     };
   }
 
+  function openEditDayScheduleModal(iso) {
+    if (!state.isAdmin || !iso) return;
+    const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
+    cur.tasks = Array.isArray(cur.tasks) ? cur.tasks : [];
+
+    const staffOpts = (selectedId) =>
+      `<option value="">— Trống —</option>` +
+      state.staff.map(s => `<option value="${s.id}" ${selectedId === s.id ? "selected" : ""}>${escapeHtml(s.name)} (${escapeHtml(s.dept)})</option>`).join("");
+
+    const tasksHtml = cur.tasks.length
+      ? cur.tasks.map((t, idx) => `
+          <div style="border:1px solid var(--slate-200);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--slate-50);" data-task-idx="${idx}">
+            <div class="row-2" style="margin-bottom:6px;">
+              <div><label class="form-label" style="font-size:11px;">Nhân sự</label><select class="form-control ed-t-staff" data-i="${idx}">${staffOpts(t.staffId)}</select></div>
+              <div><label class="form-label" style="font-size:11px;">Buổi</label><select class="form-control ed-t-session" data-i="${idx}">${["Cả ngày","Buổi Sáng","Buổi Chiều"].map(x => `<option ${t.session===x?"selected":""}>${x}</option>`).join("")}</select></div>
+            </div>
+            <div class="row-2" style="margin-bottom:6px;">
+              <div><label class="form-label" style="font-size:11px;">Nội dung</label><input type="text" class="form-control ed-t-type" data-i="${idx}" value="${escapeHtml(t.type || "")}" /></div>
+              <div><label class="form-label" style="font-size:11px;">Trụ sở</label><select class="form-control ed-t-loc" data-i="${idx}">${["Điểm chính","Điểm Y tế 2","Không có mặt tại đơn vị"].map(x => `<option ${t.workLocation===x?"selected":""}>${x}</option>`).join("")}</select></div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="text" class="form-control ed-t-note" data-i="${idx}" value="${escapeHtml(t.note || "")}" placeholder="Ghi chú..." />
+              <button type="button" class="btn btn-danger btn-sm" data-del-task="${idx}">Xoá</button>
+            </div>
+          </div>
+        `).join("")
+      : `<p style="font-size:12.5px;color:var(--slate-500);margin:4px 0 8px;">Chưa có lịch công tác nào trong ngày này.</p>`;
+
+    showModal(`Chỉnh Sửa Lịch Ngày ${formatVNDate(iso)} (${getDayOfWeekInfo(iso).label})`, `
+      <div style="border-bottom:1px solid var(--slate-200);padding-bottom:10px;margin-bottom:12px;">
+        <div style="font-weight:700;font-size:13px;color:var(--teal-800);margin-bottom:8px;">1. Ca trực 24/24</div>
+        <div class="form-group"><label class="form-label">Trực Điểm chính 1</label><select class="form-control" id="edDayMain1">${staffOpts(cur.main1)}</select></div>
+        <div class="form-group"><label class="form-label">Trực Điểm chính 2</label><select class="form-control" id="edDayMain2">${staffOpts(cur.main2)}</select></div>
+        <div class="form-group" style="margin-bottom:0;"><label class="form-label">Trực Điểm Y tế 2</label><select class="form-control" id="edDayDyt2">${staffOpts(cur.dyt2)}</select></div>
+      </div>
+
+      <div style="border-bottom:1px solid var(--slate-200);padding-bottom:10px;margin-bottom:12px;">
+        <div style="font-weight:700;font-size:13px;color:var(--teal-800);margin-bottom:8px;">2. Danh sách công tác / HC ĐYT 2 (${cur.tasks.length})</div>
+        <div id="edDayTasksList">${tasksHtml}</div>
+      </div>
+
+      <div style="border:1px dashed var(--teal-700);border-radius:10px;padding:10px;background:var(--teal-50);margin-bottom:12px;">
+        <div style="font-weight:700;font-size:13px;color:var(--teal-900);margin-bottom:6px;">+ Thêm công tác mới</div>
+        <div class="row-2" style="margin-bottom:6px;">
+          <select class="form-control" id="addDayTaskStaff">${staffOpts("")}</select>
+          <select class="form-control" id="addDayTaskSession"><option>Cả ngày</option><option>Buổi Sáng</option><option>Buổi Chiều</option></select>
+        </div>
+        <div class="row-2" style="margin-bottom:6px;">
+          <select class="form-control" id="addDayTaskType"><option>HC ĐYT 2</option><option>Họp</option><option>Tập huấn</option><option>Học</option><option>Tiêm ngừa</option><option>Công tác ngoài</option><option>Nghỉ phép</option><option>Nghỉ bù</option><option>Khác</option></select>
+          <select class="form-control" id="addDayTaskLoc"><option>Điểm chính</option><option>Điểm Y tế 2</option><option>Không có mặt tại đơn vị</option></select>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input type="text" class="form-control" id="addDayTaskNote" placeholder="Ghi chú thêm..." />
+          <button type="button" class="btn btn-primary btn-sm" id="btnAddDayTaskNow">+ Thêm</button>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-block" id="btnSaveDaySchedule">Lưu thay đổi ngày ${formatVNDate(iso)}</button>
+    `);
+
+    const syncDutyAndExistingFromDom = () => {
+      const m1 = document.getElementById("edDayMain1").value;
+      const m2 = document.getElementById("edDayMain2").value;
+      const d2 = document.getElementById("edDayDyt2").value;
+      const updatedTasks = [];
+      cur.tasks.forEach((t, idx) => {
+        const sEl = document.querySelector(`.ed-t-staff[data-i="${idx}"]`);
+        if (!sEl) return;
+        const staffId = sEl.value;
+        if (!staffId) return;
+        updatedTasks.push({
+          id: t.id || `ed_${Date.now()}_${idx}`,
+          staffId,
+          session: document.querySelector(`.ed-t-session[data-i="${idx}"]`).value,
+          type: document.querySelector(`.ed-t-type[data-i="${idx}"]`).value.trim() || "Khác",
+          workLocation: document.querySelector(`.ed-t-loc[data-i="${idx}"]`).value,
+          note: document.querySelector(`.ed-t-note[data-i="${idx}"]`).value.trim()
+        });
+      });
+      return { main1: m1, main2: m2, dyt2: d2, tasks: updatedTasks };
+    };
+
+    document.querySelectorAll("[data-del-task]").forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.getAttribute("data-del-task"));
+        const synced = syncDutyAndExistingFromDom();
+        synced.tasks.splice(idx, 1);
+        state.schedule[iso] = synced;
+        saveState();
+        renderAll();
+        openEditDayScheduleModal(iso);
+      };
+    });
+
+    document.getElementById("btnAddDayTaskNow").onclick = () => {
+      const sid = document.getElementById("addDayTaskStaff").value;
+      if (!sid) return alert("Vui lòng chọn nhân sự để thêm công tác.");
+      const synced = syncDutyAndExistingFromDom();
+      synced.tasks.push({
+        id: `ed_${Date.now()}`,
+        staffId: sid,
+        session: document.getElementById("addDayTaskSession").value,
+        type: document.getElementById("addDayTaskType").value,
+        workLocation: document.getElementById("addDayTaskLoc").value,
+        note: document.getElementById("addDayTaskNote").value.trim()
+      });
+      state.schedule[iso] = synced;
+      saveState();
+      renderAll();
+      openEditDayScheduleModal(iso);
+    };
+
+    document.getElementById("btnSaveDaySchedule").onclick = () => {
+      state.schedule[iso] = syncDutyAndExistingFromDom();
+      saveState();
+      closeModal();
+      renderAll();
+    };
+  }
+
   function openAdminAssignTaskModal() {
     if (!state.isAdmin) return;
     showModal("Xếp Lịch Công Tác Riêng (1 người hoặc Nhóm)", `
@@ -1266,27 +1387,32 @@
     return Array.from({ length: 7 }, (_, i) => addDaysISO(monISO, i));
   }
   function buildStyledLctSheet(dates, titleWeekNo, rangeLabel) {
+    const colCount = 5 + dates.length;
+    const lastCol = colCount - 1;
     const rows = [];
-    rows.push(["UBND XÃ HƯNG LONG", "", "", "", "", "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "", "", "", "", "", ""]);
-    rows.push(["TRẠM Y TẾ", "", "", "", "", "Độc lập - Tự do - Hạnh phúc", "", "", "", "", "", ""]);
-    rows.push(["", "", "", "", "", "", "", "", "", "", "", "", ""]);
-    rows.push([`LỊCH CÔNG TÁC TUẦN ${titleWeekNo}`, "", "", "", "", "", "", "", "", "", "", ""]);
-    rows.push([`Từ ngày ${formatVNDate(dates[0])} đến ngày ${formatVNDate(dates[dates.length - 1])}`, "", "", "", "", "", "", "", "", "", "", ""]);
-    rows.push(["", "", "", "", "", "", "", "", "", "", "", "", ""]);
+    rows.push(["UBND XÃ HƯNG LONG", "", "", "", "", "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", ...Array(Math.max(0, colCount - 6)).fill("")]);
+    rows.push(["TRẠM Y TẾ", "", "", "", "", "Độc lập - Tự do - Hạnh phúc", ...Array(Math.max(0, colCount - 6)).fill("")]);
+    rows.push(Array(colCount).fill(""));
+    rows.push([`LỊCH CÔNG TÁC TUẦN ${titleWeekNo}`, ...Array(colCount - 1).fill("")]);
+    rows.push([`TỪ ${formatVNDate(dates[0])} ĐẾN ${formatVNDate(dates[dates.length - 1])}`, ...Array(colCount - 1).fill("")]);
+    rows.push(Array(colCount).fill(""));
 
     const dayHeaders = dates.map(iso => getDayOfWeekInfo(iso).label.toUpperCase());
-    const headerRow = ["STT", "HỌ VÀ TÊN", "ĐƠN VỊ CÔNG TÁC", "CHỨC DANH/CHỨC VỤ", "BUỔI", ...dayHeaders];
-    while (headerRow.length < 12) headerRow.push("");
-    rows.push(headerRow);
+    rows.push(["STT", "HỌ VÀ TÊN", "ĐƠN VỊ\nCÔNG TÁC", "CHỨC DANH/CHỨC VỤ", "BUỔI", ...dayHeaders]);
     rows.push(["", "", "", "", "", ...dates.map(formatVNDate)]);
 
     const merges = [
       { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
-      { s: { r: 0, c: 5 }, e: { r: 0, c: 11 } },
+      { s: { r: 0, c: 5 }, e: { r: 0, c: lastCol } },
       { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } },
-      { s: { r: 1, c: 5 }, e: { r: 1, c: 11 } },
-      { s: { r: 3, c: 0 }, e: { r: 3, c: 11 } },
-      { s: { r: 4, c: 0 }, e: { r: 4, c: 11 } }
+      { s: { r: 1, c: 5 }, e: { r: 1, c: lastCol } },
+      { s: { r: 3, c: 0 }, e: { r: 3, c: lastCol } },
+      { s: { r: 4, c: 0 }, e: { r: 4, c: lastCol } },
+      { s: { r: 6, c: 0 }, e: { r: 7, c: 0 } },
+      { s: { r: 6, c: 1 }, e: { r: 7, c: 1 } },
+      { s: { r: 6, c: 2 }, e: { r: 7, c: 2 } },
+      { s: { r: 6, c: 3 }, e: { r: 7, c: 3 } },
+      { s: { r: 6, c: 4 }, e: { r: 7, c: 4 } }
     ];
 
     const cellStyles = {};
@@ -1299,12 +1425,68 @@
       right: { style: "thin", color: { rgb: "94A3B8" } }
     };
 
+    // Header / title block styling matching LCT TUAN 1 (04.01.2027 - 10.01.2027).xlsx
+    setStyle(0, 0, { font: { name: "Times New Roman", sz: 11, bold: false, color: { rgb: "0F172A" } }, alignment: { horizontal: "center", vertical: "center" } });
+    setStyle(0, 5, { font: { name: "Times New Roman", sz: 11, bold: true, color: { rgb: "0F172A" } }, alignment: { horizontal: "center", vertical: "center" } });
+    setStyle(1, 0, { font: { name: "Times New Roman", sz: 11, bold: true, color: { rgb: "0F172A" } }, alignment: { horizontal: "center", vertical: "center" } });
+    setStyle(1, 5, { font: { name: "Times New Roman", sz: 12, bold: true, color: { rgb: "0F172A" } }, alignment: { horizontal: "center", vertical: "center" } });
+    setStyle(3, 0, { font: { name: "Times New Roman", sz: 15, bold: true, color: { rgb: "0F172A" } }, alignment: { horizontal: "center", vertical: "center" } });
+    setStyle(4, 0, { font: { name: "Times New Roman", sz: 15, bold: true, color: { rgb: "0F172A" } }, alignment: { horizontal: "center", vertical: "center" } });
+
+    const headerBlueStyle = {
+      font: { name: "Times New Roman", sz: 12, bold: true, color: { rgb: "1E3A5F" } },
+      fill: { fgColor: { rgb: "DBEAFE" } },
+      alignment: { horizontal: "center", vertical: "center", wrapText: true },
+      border: thinBorder
+    };
+    const headerWkndStyle = {
+      font: { name: "Times New Roman", sz: 12, bold: true, color: { rgb: "7C2D12" } },
+      fill: { fgColor: { rgb: "FDE68A" } },
+      alignment: { horizontal: "center", vertical: "center", wrapText: true },
+      border: thinBorder
+    };
+    for (let c = 0; c < 5; c++) {
+      setStyle(6, c, headerBlueStyle);
+      setStyle(7, c, headerBlueStyle);
+    }
+    dates.forEach((iso, dIdx) => {
+      const col = 5 + dIdx;
+      const isWknd = getDayOfWeekInfo(iso).isWeekend;
+      setStyle(6, col, isWknd ? headerWkndStyle : headerBlueStyle);
+      setStyle(7, col, isWknd ? headerWkndStyle : headerBlueStyle);
+    });
+
+    const dataCenterStyle = {
+      font: { name: "Times New Roman", sz: 12, bold: false, color: { rgb: "0F172A" } },
+      fill: { fgColor: { rgb: "FFFFFF" } },
+      alignment: { horizontal: "center", vertical: "center", wrapText: true },
+      border: thinBorder
+    };
+    const dataNameStyle = {
+      font: { name: "Times New Roman", sz: 12, bold: true, color: { rgb: "0F172A" } },
+      fill: { fgColor: { rgb: "FFFFFF" } },
+      alignment: { horizontal: "left", vertical: "center", wrapText: true },
+      border: thinBorder
+    };
+
+    const rowHeights = [
+      { hpt: 19.5 }, { hpt: 19.5 }, { hpt: 14.1 },
+      { hpt: 27.95 }, { hpt: 27.95 }, { hpt: 14.1 },
+      { hpt: 24.0 }, { hpt: 24.0 }
+    ];
+
     const exportStaff = state.staff.filter(s => !isNq73Contract(s));
     exportStaff.forEach((st, idx) => {
       const rMorning = rows.length;
       const rAfternoon = rMorning + 1;
       const mRow = [idx + 1, toExcelStaffName(st), st.dept, `${st.title}/${st.position}`, "Sáng"];
       const aRow = ["", "", "", "", "Chiều"];
+
+      setStyle(rMorning, 0, dataCenterStyle); setStyle(rAfternoon, 0, dataCenterStyle);
+      setStyle(rMorning, 1, dataNameStyle);   setStyle(rAfternoon, 1, dataNameStyle);
+      setStyle(rMorning, 2, dataCenterStyle); setStyle(rAfternoon, 2, dataCenterStyle);
+      setStyle(rMorning, 3, dataCenterStyle); setStyle(rAfternoon, 3, dataCenterStyle);
+      setStyle(rMorning, 4, dataCenterStyle); setStyle(rAfternoon, 4, dataCenterStyle);
 
       dates.forEach((iso, dIdx) => {
         const col = 5 + dIdx;
@@ -1327,8 +1509,7 @@
             const tp = String(match.type || "").toLowerCase();
             if (tp === "hc đyt 2") return "HC ĐYT 2";
             if (tp.includes("nghỉ phép") || tp === "p") return "P";
-            const base = match.type + (match.note ? ` - ${match.note}` : "");
-            return base;
+            return match.type + (match.note ? ` - ${match.note}` : "");
           }
           return isWknd ? "" : "HC";
         };
@@ -1338,13 +1519,17 @@
         mRow.push(mVal);
         aRow.push(aVal);
 
-        const canMerge = mVal === aVal;
-        if (canMerge) {
+        if (mVal === aVal) {
           merges.push({ s: { r: rMorning, c: col }, e: { r: rAfternoon, c: col } });
         }
 
         const styleForVal = (val) => {
-          const base = { font: { name: "Arial", sz: 10 }, alignment: { vertical: "center", horizontal: "center", wrapText: true }, border: thinBorder };
+          const base = {
+            font: { name: "Times New Roman", sz: 12, bold: false, color: { rgb: "000000" } },
+            fill: { fgColor: { rgb: "FFFFFF" } },
+            alignment: { vertical: "center", horizontal: "center", wrapText: true },
+            border: thinBorder
+          };
           if (val === "Lễ" || val === "Tết" || val === "P" || val === "RT") {
             base.font.bold = true;
           }
@@ -1361,7 +1546,9 @@
             base.font.bold = true;
             base.font.color = { rgb: "0E7490" };
           } else if (isWknd) {
-            base.fill = { fgColor: { rgb: "FEF3C7" } };
+            base.fill = { fgColor: { rgb: "FEF9C3" } };
+            base.font.bold = true;
+            base.font.color = { rgb: "7C2D12" };
           }
           return base;
         };
@@ -1370,9 +1557,8 @@
         setStyle(rAfternoon, col, styleForVal(aVal));
       });
 
-      while (mRow.length < 12) mRow.push("");
-      while (aRow.length < 12) aRow.push("");
       rows.push(mRow, aRow);
+      rowHeights.push({ hpt: 37.5 }, { hpt: 37.5 });
       merges.push(
         { s: { r: rMorning, c: 0 }, e: { r: rAfternoon, c: 0 } },
         { s: { r: rMorning, c: 1 }, e: { r: rAfternoon, c: 1 } },
@@ -1383,14 +1569,16 @@
 
     const ws = XLSX.utils.aoa_to_sheet(rows);
     ws["!merges"] = merges;
+    ws["!rows"] = rowHeights;
     ws["!cols"] = [
-      { wch: 5 }, { wch: 24 }, { wch: 18 }, { wch: 22 }, { wch: 8 },
-      { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }
+      { wch: 7.86 }, { wch: 33.86 }, { wch: 17.86 }, { wch: 24.86 }, { wch: 10.86 },
+      ...dates.map(() => ({ wch: 22.29 }))
     ];
     Object.entries(cellStyles).forEach(([key, st]) => {
       const [r, c] = key.split(",").map(Number);
       const addr = XLSX.utils.encode_cell({ r, c });
-      if (ws[addr]) ws[addr].s = st;
+      if (!ws[addr]) ws[addr] = { t: "s", v: "" };
+      ws[addr].s = st;
     });
     return ws;
   }
@@ -1763,6 +1951,7 @@
             <td>${off.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("") || "—"}</td>
             <td>${(e.tasks || []).filter(t => !isHcDyt2Task(t)).map(t => `<div><span class="chip chip-amber">${escapeHtml(getStaffById(t.staffId)?.name || "")}</span> ${escapeHtml(t.session)}: ${escapeHtml(t.type)}${t.note ? ` (${escapeHtml(t.note)})` : ""}</div>`).join("") || "—"}</td>
             <td>${warns.length ? warns.map(w => `<span class="chip chip-rose">${escapeHtml(w)}</span>`).join("") : `<span class="chip chip-emerald">Đạt</span>`}</td>
+            ${state.isAdmin ? `<td style="white-space:nowrap;"><button type="button" class="btn btn-amber btn-sm" data-edit-day="${iso}">Sửa</button></td>` : ""}
           </tr>`;
         }
       }
@@ -1798,6 +1987,9 @@
       }
     });
     document.getElementById("scheduleBody").innerHTML = schedHtml;
+    document.querySelectorAll("[data-edit-day]").forEach(btn => {
+      btn.onclick = () => openEditDayScheduleModal(btn.getAttribute("data-edit-day"));
+    });
     document.getElementById("presenceTableBody").innerHTML = presenceHtml;
 
     const pending = state.registrations.filter(r => r.status === "pending").length;
