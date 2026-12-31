@@ -193,7 +193,7 @@
         <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:6px 10px;border:1px solid var(--slate-300);border-radius:8px;cursor:pointer;">
           <input type="checkbox" id="chkOnlyWarnings" /> Chỉ ngày có cảnh báo
         </label>
-        <button type="button" class="btn btn-primary btn-sm" id="btnExportFileMenu">Xuất file</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnExportExcel">Xuất file</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btnImportExcelTrigger">Nhập file</button>
         <input type="file" id="inputExcelFile" accept=".xlsx,.xls" class="hidden" />
       </div>
@@ -255,12 +255,9 @@
       </div>
       <div class="form-group" style="position:relative;">
         <label class="form-label">Nhân sự được đăng ký *</label>
-        <div style="display:flex;gap:6px;">
-          <input type="text" class="form-control" id="regStaffInput" autocomplete="off" placeholder="Gõ họ tên hoặc nhấn để chọn từ danh sách..." />
-          <button type="button" class="btn btn-secondary btn-sm" id="btnToggleRegStaffDropdown" aria-label="Mở danh sách nhân sự">▼</button>
-        </div>
-        <div id="regStaffDropdownList" class="hidden" style="position:absolute;left:0;right:0;top:100%;z-index:60;background:#fff;border:1px solid var(--teal-700);border-radius:10px;max-height:220px;overflow-y:auto;box-shadow:0 8px 20px rgba(15,23,42,.16);margin-top:4px;"></div>
+        <input type="text" class="form-control" id="regStaffInput" list="regStaffDatalist" autocomplete="off" placeholder="Gõ họ tên hoặc chọn từ danh sách..." />
         <datalist id="regStaffDatalist"></datalist>
+        <div id="regStaffDropdown" class="hidden" style="position:absolute;left:0;right:0;top:100%;z-index:60;background:#fff;border:1px solid var(--teal-700);border-radius:10px;max-height:220px;overflow-y:auto;box-shadow:0 8px 20px rgba(15,23,42,.15);margin-top:2px;"></div>
         <input type="hidden" id="regStaffSelect" />
         <div style="font-size:11.5px;color:var(--slate-500);margin-top:4px;" id="regStaffScopeHint">Có thể gõ tên để tìm nhanh hoặc chọn trực tiếp từ danh sách cuộn.</div>
       </div>
@@ -382,8 +379,8 @@
     <div class="card">
       <div class="card-title">
         <span>Thống Kê Nhân Sự Có Mặt Tại 2 Trụ Sở Theo Ngày</span>
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <input type="date" class="form-control" id="presenceDatePicker" style="width:auto;padding:5px 9px;font-size:12.5px;" />
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <input type="date" class="form-control" id="presenceDatePicker" style="max-width:175px;padding:5px 8px;font-size:12.5px;" />
           <button type="button" class="btn btn-secondary btn-sm" id="btnPresenceShowAll">Tất cả ngày</button>
         </div>
       </div>
@@ -449,6 +446,19 @@
   const IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000;
   const DEPT_ORDER = ["Ban Giám đốc","Phòng Hành chính","Phòng Dân số","Khoa Dược","Khoa Khám bệnh","Khoa Phòng bệnh","Điểm Y tế 2"];
   const POS_ORDER = {"Quyền Giám đốc":1,"Phó Giám đốc":2,"Trưởng khoa":3,"Trưởng phòng":4,"Phó Trưởng khoa":5,"Phó Trưởng phòng":6,"Phụ trách điểm":7,"Nhân viên":8};
+  const CUSTOM_STAFF_ORDER = {
+    "Ban Giám đốc": ["bình", "linh"],
+    "Phòng Hành chính": ["trân", "lang", "lam"],
+    "Phòng Dân số": ["anh", "ngọc", "hằng", "nhung", "tuyền"],
+    "Khoa Dược": ["dung", "ý", "thảo", "bích"],
+    "Khoa Khám bệnh": ["nuôi", "an", "vân", "ánh", "giang", "nghị", "dung", "thủy"],
+    "Khoa Phòng bệnh": ["loan", "hường", "liên", "vạn", "thảo", "mẩn", "tuấn", "hà"]
+  };
+  function formatWorkLocationLabel(loc) {
+    if (loc === "Linh động 2 trụ sở") return "Linh động 2 trụ sở";
+    if (loc === "Điểm Y tế 2") return "Cố định: Điểm Y tế 2";
+    return "Cố định: Điểm chính";
+  }
 
   const FIXED_ACCOUNTS = {
     tythunglong: { username: "tythunglong", label: "Quản trị – Toàn đơn vị", isAdmin: true, allowedDepts: null, defaultPass: "Tyt@2026" },
@@ -518,7 +528,7 @@
     selectedMonth: getTodayISO().slice(0, 7),
     filterStaffId: "ALL",
     onlyWarnings: false,
-    staff: normalizeStaffList(DEFAULT_STAFF),
+    staff: JSON.parse(JSON.stringify(DEFAULT_STAFF)),
     leaders: JSON.parse(JSON.stringify(DEFAULT_LEADERS)),
     schedule: {},
     registrations: [],
@@ -567,28 +577,18 @@
     return { ok: true, msg: "" };
   }
 
-  const CUSTOM_STAFF_PRIORITY = [
-    "bình","linh",
-    "trân","lang","lam",
-    "anh","ngọc","hằng","nhung","tuyền",
-    "dung","ý","thảo","bích",
-    "nuôi","an","vân","ánh","giang","nghị","thủy",
-    "loan","hường","liên","vạn","mẩn","tuấn","hà"
-  ];
-  function getCustomStaffRank(name) {
-    const clean = String(name || "").trim().toLowerCase();
-    const parts = clean.split(/\s+/);
-    const lastWord = parts[parts.length - 1] || "";
-    const idxExact = CUSTOM_STAFF_PRIORITY.indexOf(lastWord);
-    if (idxExact !== -1) return idxExact;
-    const idxSub = CUSTOM_STAFF_PRIORITY.findIndex(k => clean.includes(k));
-    return idxSub !== -1 ? idxSub + 100 : 999;
+  function getCustomStaffRank(dept, name) {
+    const list = CUSTOM_STAFF_ORDER[dept];
+    if (!list) return 999;
+    const low = String(name || "").toLowerCase();
+    const idx = list.findIndex(k => low.endsWith(" " + k) || low === k || low.includes(k));
+    return idx === -1 ? 999 : idx;
   }
   function normalizeStaffList(list) {
     return [...(list || [])].sort((a, b) => {
       const da = DEPT_ORDER.indexOf(a.dept), db = DEPT_ORDER.indexOf(b.dept);
       if ((da === -1 ? 99 : da) !== (db === -1 ? 99 : db)) return (da === -1 ? 99 : da) - (db === -1 ? 99 : db);
-      const ra = getCustomStaffRank(a.name), rb = getCustomStaffRank(b.name);
+      const ra = getCustomStaffRank(a.dept, a.name), rb = getCustomStaffRank(b.dept, b.name);
       if (ra !== rb) return ra - rb;
       const pa = POS_ORDER[a.position] || 99, pb = POS_ORDER[b.position] || 99;
       if (pa !== pb) return pa - pb;
@@ -605,34 +605,6 @@
     return state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept));
   }
 
-  function renderRegStaffDropdown(filterText) {
-    const box = document.getElementById("regStaffDropdownList");
-    if (!box) return;
-    const allowed = getAllowedStaffForRegistration();
-    const q = String(filterText || "").trim().toLowerCase();
-    const matches = allowed.filter(s => !q || `${s.name} ${s.dept} ${s.title}`.toLowerCase().includes(q));
-    if (!matches.length) {
-      box.innerHTML = `<div style="padding:10px 12px;color:var(--slate-500);font-size:13px;">Không tìm thấy nhân sự phù hợp.</div>`;
-      return;
-    }
-    box.innerHTML = matches.map(s => `
-      <button type="button" data-pick-staff-id="${s.id}" data-pick-staff-label="${escapeHtml(s.name)} (${escapeHtml(s.dept)})"
-        style="display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;padding:9px 12px;border:none;border-bottom:1px solid var(--slate-100);background:#fff;cursor:pointer;font-size:13px;">
-        <span><b>${escapeHtml(s.name)}</b> <small style="color:var(--slate-500);">• ${escapeHtml(s.title)}</small></span>
-        <span class="chip chip-sky">${escapeHtml(s.dept)}</span>
-      </button>
-    `).join("");
-    box.querySelectorAll("[data-pick-staff-id]").forEach(btn => {
-      btn.onclick = () => {
-        const id = btn.getAttribute("data-pick-staff-id");
-        const label = btn.getAttribute("data-pick-staff-label");
-        document.getElementById("regStaffInput").value = label;
-        document.getElementById("regStaffSelect").value = id;
-        box.classList.add("hidden");
-      };
-    });
-  }
-
   function refreshRegDatalists() {
     const subDl = document.getElementById("regSubmitterDatalist");
     if (subDl) {
@@ -643,7 +615,6 @@
     if (stDl) {
       stDl.innerHTML = allowed.map(s => `<option value="${escapeHtml(s.name)} (${escapeHtml(s.dept)})" data-id="${s.id}"></option>`).join("");
     }
-    renderRegStaffDropdown(document.getElementById("regStaffInput")?.value || "");
     const acc = getCurrentAccount();
     const submitterName = String(document.getElementById("regSubmitterNameInput")?.value || "").trim().toLowerCase();
     const regType = String(document.getElementById("regTypeSelect")?.value || "").trim();
@@ -726,6 +697,7 @@
       const p = JSON.parse(raw);
       if (p.selectedMonth) state.selectedMonth = p.selectedMonth;
       if (Array.isArray(p.staff) && p.staff.length) state.staff = normalizeStaffList(p.staff);
+      else state.staff = normalizeStaffList(state.staff);
       if (Array.isArray(p.leaders) && p.leaders.length) state.leaders = p.leaders;
       if (p.schedule) state.schedule = p.schedule;
       if (Array.isArray(p.registrations)) state.registrations = p.registrations;
@@ -831,11 +803,7 @@
 
   function autoGenerateHcDyt2ForDates(dates, onlyEmpty) {
     const eligible = state.staff.filter(s => !s.isAdminOnly);
-    const priorityDocs = eligible.filter(s => {
-      const n = String(s.name || "").toLowerCase();
-      return s.title === "Bác sĩ" && (n.includes("nuôi") || n.includes("an"));
-    });
-    const fallbackDocPool = eligible.filter(s => isClinicalLeadTitle(s.title));
+    const docPool = eligible.filter(s => isClinicalLeadTitle(s.title));
     const nursePool = eligible.filter(s => isNurseOrMidwifeTitle(s.title));
     const hcCount = {};
     eligible.forEach(s => { hcCount[s.id] = 0; });
@@ -850,12 +818,19 @@
       if (!onlyEmpty) cur.tasks = cur.tasks.filter(t => !isHcDyt2Task(t));
 
       const dutyIds = new Set([cur.main1, cur.main2, cur.dyt2].filter(Boolean));
-      const pickBalanced = (pool) => pool
+      const priorityDocs = eligible.filter(s => {
+        const n = String(s.name || "").toLowerCase();
+        return isClinicalLeadTitle(s.title) && (n.includes("nuôi") || n.includes("an"));
+      });
+      const availPriorityDocs = priorityDocs
+        .filter(s => !dutyIds.has(s.id) && !isStaffUnavailableForDuty(iso, s.id))
+        .sort((a, b) => (hcCount[a.id] || 0) - (hcCount[b.id] || 0));
+      const pick = (pool) => pool
         .filter(s => !dutyIds.has(s.id) && !isStaffUnavailableForDuty(iso, s.id))
         .sort((a, b) => (hcCount[a.id] || 0) - (hcCount[b.id] || 0))[0];
 
-      const doc = pickBalanced(priorityDocs) || pickBalanced(fallbackDocPool) || fallbackDocPool[0];
-      const nurse = pickBalanced(nursePool) || nursePool[0];
+      const doc = availPriorityDocs[0] || pick(docPool) || docPool[0];
+      const nurse = pick(nursePool) || nursePool[0];
       [doc, nurse].filter(Boolean).forEach(st => {
         cur.tasks.push({ id: `hc_${iso}_${st.id}`, staffId: st.id, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Hành chính Điểm Y tế 2" });
         hcCount[st.id] = (hcCount[st.id] || 0) + 1;
@@ -1052,160 +1027,191 @@
     const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
     return Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
   }
+  function getWeekDatesFromMonday(monISO) {
+    return Array.from({ length: 7 }, (_, i) => addDaysISO(monISO, i));
+  }
+  function buildStyledLctSheet(dates, titleWeekNo, rangeLabel) {
+    const rows = [];
+    rows.push(["UBND XÃ HƯNG LONG", "", "", "", "", "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "", "", "", "", "", ""]);
+    rows.push(["TRẠM Y TẾ", "", "", "", "", "Độc lập - Tự do - Hạnh phúc", "", "", "", "", "", ""]);
+    rows.push(["", "", "", "", "", "", "", "", "", "", "", "", ""]);
+    rows.push([`LỊCH CÔNG TÁC TUẦN ${titleWeekNo}`, "", "", "", "", "", "", "", "", "", "", ""]);
+    rows.push([`TỪ ${rangeLabel}`, "", "", "", "", "", "", "", "", "", "", ""]);
+    rows.push(["", "", "", "", "", "", "", "", "", "", "", "", ""]);
 
-  function exportScheduleExcel(mode = "month") {
-    if (typeof XLSX === "undefined") {
-      return showModal("Thiếu thư viện", "<p>Không tải được thư viện xuất bảng tính.</p>");
-    }
-    const acc = getCurrentAccount();
-    const dates = mode === "week" ? getSelectedWeekDates() : getMonthDates(state.selectedMonth);
-    const scopedStaff = acc && !acc.isAdmin
-      ? state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept))
-      : state.staff;
-
-    const firstDate = dates[0];
-    const lastDate = dates[dates.length - 1];
-    const weekNo = getISOWeekNumber(firstDate);
-    const totalCols = 3 + dates.length;
-
-    const aoa = [
-      ["UBND XÃ HƯNG LONG"],
-      ["TRẠM Y TẾ XÃ HƯNG LONG"],
-      ["LỊCH TRỰC & LỊCH CÔNG TÁC"],
-      [`TUẦN ${weekNo}`],
-      [`Từ ngày ${formatVNDate(firstDate)} đến ngày ${formatVNDate(lastDate)}`],
-      [],
-      ["STT", "Họ và tên", "Buổi", ...dates.map(iso => {
-        const dow = getDayOfWeekInfo(iso);
-        const shortDow = dow.dow === 0 ? "CN" : `T${dow.dow + 1}`;
-        return `${shortDow}\n${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-      })]
-    ];
+    const dayHeaders = dates.map(iso => getDayOfWeekInfo(iso).label.toUpperCase());
+    const headerRow = ["STT", "HỌ VÀ TÊN", "ĐƠN VỊ CÔNG TÁC", "CHỨC DANH/CHỨC VỤ", "BUỔI", ...dayHeaders];
+    while (headerRow.length < 12) headerRow.push("");
+    rows.push(headerRow);
+    rows.push(["", "", "", "", "", ...dates.map(formatVNDate)]);
 
     const merges = [
-      { s: { r: 0, c: 0 }, e: { r: 0, c: Math.max(totalCols - 1, 3) } },
-      { s: { r: 1, c: 0 }, e: { r: 1, c: Math.max(totalCols - 1, 3) } },
-      { s: { r: 2, c: 0 }, e: { r: 2, c: Math.max(totalCols - 1, 3) } },
-      { s: { r: 3, c: 0 }, e: { r: 3, c: Math.max(totalCols - 1, 3) } },
-      { s: { r: 4, c: 0 }, e: { r: 4, c: Math.max(totalCols - 1, 3) } }
+      { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
+      { s: { r: 0, c: 5 }, e: { r: 0, c: 11 } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } },
+      { s: { r: 1, c: 5 }, e: { r: 1, c: 11 } },
+      { s: { r: 3, c: 0 }, e: { r: 3, c: 11 } },
+      { s: { r: 4, c: 0 }, e: { r: 4, c: 11 } }
     ];
 
-    function getCellVal(staff, iso, sessionName) {
-      const e = state.schedule[iso] || {};
-      const prev = state.schedule[addDaysISO(iso, -1)] || {};
-      const hol = getHolidayInfo(iso);
-      const dow = getDayOfWeekInfo(iso);
+    const cellStyles = {};
+    const setStyle = (r, c, style) => { cellStyles[`${r},${c}`] = style; };
 
-      if (hol) {
-        const hName = String(hol.name || "").toLowerCase();
-        return hName.includes("tết") ? "Tết" : "Lễ";
-      }
-      if (e.main1 === staff.id || e.main2 === staff.id) return "TRỰC";
-      if (e.dyt2 === staff.id) return "TRỰC ĐYT 2";
-      if (prev.main1 === staff.id || prev.main2 === staff.id || prev.dyt2 === staff.id) return "RT";
-
-      const dayTasks = (e.tasks || []).filter(t => t.staffId === staff.id && (t.session === "Cả ngày" || t.session === sessionName));
-      if (dayTasks.length) {
-        const hcTask = dayTasks.find(isHcDyt2Task);
-        if (hcTask) return "HC ĐYT 2";
-        const leaveTask = dayTasks.find(t => String(t.type || "").toLowerCase().includes("nghỉ phép"));
-        if (leaveTask) return "P";
-        return dayTasks.map(t => t.type).join(", ");
-      }
-
-      if (dow.isWeekend) return "";
-      return "HC";
-    }
-
-    let rowIdx = 7;
-    scopedStaff.forEach((s, idx) => {
-      const rSang = [idx + 1, s.name, "Sáng"];
-      const rChieu = ["", "", "Chiều"];
-      dates.forEach(iso => {
-        rSang.push(getCellVal(s, iso, "Buổi Sáng"));
-        rChieu.push(getCellVal(s, iso, "Buổi Chiều"));
-      });
-      aoa.push(rSang, rChieu);
-
-      merges.push({ s: { r: rowIdx, c: 0 }, e: { r: rowIdx + 1, c: 0 } });
-      merges.push({ s: { r: rowIdx, c: 1 }, e: { r: rowIdx + 1, c: 1 } });
-
-      dates.forEach((iso, dIdx) => {
-        const c = 3 + dIdx;
-        if (rSang[c] === rChieu[c]) {
-          merges.push({ s: { r: rowIdx, c }, e: { r: rowIdx + 1, c } });
-        }
-      });
-      rowIdx += 2;
-    });
-
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws["!merges"] = merges;
-
-    const borderThin = {
-      top: { style: "thin", color: { rgb: "CBD5E1" } },
-      bottom: { style: "thin", color: { rgb: "CBD5E1" } },
-      left: { style: "thin", color: { rgb: "CBD5E1" } },
-      right: { style: "thin", color: { rgb: "CBD5E1" } }
+    const thinBorder = {
+      top: { style: "thin", color: { rgb: "94A3B8" } },
+      bottom: { style: "thin", color: { rgb: "94A3B8" } },
+      left: { style: "thin", color: { rgb: "94A3B8" } },
+      right: { style: "thin", color: { rgb: "94A3B8" } }
     };
 
-    for (let r = 0; r < aoa.length; r++) {
-      for (let c = 0; c < totalCols; c++) {
-        const addr = XLSX.utils.encode_cell({ r, c });
-        if (!ws[addr]) ws[addr] = { t: "s", v: "" };
-        const val = String(ws[addr].v || "").trim();
+    state.staff.forEach((st, idx) => {
+      const rMorning = rows.length;
+      const rAfternoon = rMorning + 1;
+      const mRow = [idx + 1, st.name.toUpperCase(), st.dept, `${st.title}/${st.position}`, "Sáng"];
+      const aRow = ["", "", "", "", "Chiều"];
 
-        if (r <= 4) {
-          ws[addr].s = {
-            font: { name: "Arial", sz: r === 2 ? 14 : 11, bold: r <= 3, color: { rgb: r === 3 ? "0F766E" : "0F172A" } },
-            alignment: { horizontal: "center", vertical: "center" }
-          };
-        } else if (r === 6) {
-          const isWk = c >= 3 && getDayOfWeekInfo(dates[c - 3]).isWeekend;
-          ws[addr].s = {
-            font: { name: "Arial", sz: 10, bold: true, color: { rgb: "0F172A" } },
-            fill: { fgColor: { rgb: isWk ? "FEF08A" : "E2E8F0" } },
-            alignment: { horizontal: "center", vertical: "center", wrapText: true },
-            border: borderThin
-          };
-        } else if (r >= 7) {
-          const isWk = c >= 3 && getDayOfWeekInfo(dates[c - 3]).isWeekend;
-          let bg = isWk ? "FEFCE8" : "FFFFFF";
-          let fg = "0F172A";
-          let bold = false;
+      dates.forEach((iso, dIdx) => {
+        const col = 5 + dIdx;
+        const e = state.schedule[iso] || {};
+        const prev = state.schedule[addDaysISO(iso, -1)] || {};
+        const hol = getHolidayInfo(iso);
+        const isWknd = getDayOfWeekInfo(iso).isWeekend;
+        const tasks = (e.tasks || []).filter(t => t.staffId === st.id);
 
-          if (val === "TRỰC") { bg = "CCFBF1"; fg = "0F3D3E"; bold = true; }
-          else if (val === "TRỰC ĐYT 2") { bg = "E0F2FE"; fg = "0369A1"; bold = true; }
-          else if (val === "HC ĐYT 2") { bg = "CFFAFE"; fg = "0E7490"; bold = true; }
-          else if (val === "RT") { bold = true; bg = isWk ? "FEFCE8" : "FFFFFF"; }
-          else if (val === "P" || val === "Lễ" || val === "Tết") { bold = true; }
+        const resolveSlotText = (sessionName) => {
+          if (hol) {
+            const hName = String(hol.name || "").toLowerCase();
+            return hName.includes("tết") ? "Tết" : "Lễ";
+          }
+          if (e.main1 === st.id || e.main2 === st.id) return "TRỰC";
+          if (e.dyt2 === st.id) return "TRỰC ĐYT 2";
+          if (prev.main1 === st.id || prev.main2 === st.id || prev.dyt2 === st.id) return "RT";
+          const match = tasks.find(t => t.session === sessionName || t.session === "Cả ngày");
+          if (match) {
+            const tp = String(match.type || "").toLowerCase();
+            if (tp === "hc đyt 2") return "HC ĐYT 2";
+            if (tp.includes("nghỉ phép") || tp === "p") return "P";
+            const base = match.type + (match.note ? ` - ${match.note}` : "");
+            return base;
+          }
+          return isWknd ? "" : "HC";
+        };
 
-          ws[addr].s = {
-            font: { name: "Arial", sz: 10, bold, color: { rgb: fg } },
-            fill: { fgColor: { rgb: bg } },
-            alignment: { horizontal: c === 1 ? "left" : "center", vertical: "center", wrapText: true },
-            border: borderThin
-          };
+        const mVal = resolveSlotText("Buổi Sáng");
+        const aVal = resolveSlotText("Buổi Chiều");
+        mRow.push(mVal);
+        aRow.push(aVal);
+
+        const canMerge = mVal === aVal && mVal !== "TRỰC" && mVal !== "TRỰC ĐYT 2" && mVal !== "RT";
+        if (canMerge) {
+          merges.push({ s: { r: rMorning, c: col }, e: { r: rAfternoon, c: col } });
         }
-      }
-    }
 
+        const styleForVal = (val) => {
+          const base = { font: { name: "Arial", sz: 10 }, alignment: { vertical: "center", horizontal: "center", wrapText: true }, border: thinBorder };
+          if (val === "Lễ" || val === "Tết" || val === "P" || val === "RT") {
+            base.font.bold = true;
+          }
+          if (val === "TRỰC") {
+            base.fill = { fgColor: { rgb: "DCFCE7" } };
+            base.font.bold = true;
+            base.font.color = { rgb: "166534" };
+          } else if (val === "TRỰC ĐYT 2") {
+            base.fill = { fgColor: { rgb: "E0F2FE" } };
+            base.font.bold = true;
+            base.font.color = { rgb: "0369A1" };
+          } else if (val === "HC ĐYT 2") {
+            base.fill = { fgColor: { rgb: "CFFAFE" } };
+            base.font.bold = true;
+            base.font.color = { rgb: "0E7490" };
+          } else if (isWknd) {
+            base.fill = { fgColor: { rgb: "FEF3C7" } };
+          }
+          return base;
+        };
+
+        setStyle(rMorning, col, styleForVal(mVal));
+        setStyle(rAfternoon, col, styleForVal(aVal));
+      });
+
+      while (mRow.length < 12) mRow.push("");
+      while (aRow.length < 12) aRow.push("");
+      rows.push(mRow, aRow);
+      merges.push(
+        { s: { r: rMorning, c: 0 }, e: { r: rAfternoon, c: 0 } },
+        { s: { r: rMorning, c: 1 }, e: { r: rAfternoon, c: 1 } },
+        { s: { r: rMorning, c: 2 }, e: { r: rAfternoon, c: 2 } },
+        { s: { r: rMorning, c: 3 }, e: { r: rAfternoon, c: 3 } }
+      );
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws["!merges"] = merges;
     ws["!cols"] = [
-      { wch: 6 },
-      { wch: 24 },
-      { wch: 8 },
-      ...dates.map(() => ({ wch: 13 }))
+      { wch: 5 }, { wch: 24 }, { wch: 18 }, { wch: 22 }, { wch: 8 },
+      { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }
     ];
+    Object.entries(cellStyles).forEach(([key, st]) => {
+      const [r, c] = key.split(",").map(Number);
+      const addr = XLSX.utils.encode_cell({ r, c });
+      if (ws[addr]) ws[addr].s = st;
+    });
+    return ws;
+  }
 
-    const staffRows = [["Mã","Họ và tên","Chức vụ","Chức danh","Đơn vị","Trụ sở","Hợp đồng","Chế độ Hành chính"]];
-    scopedStaff.forEach(s => staffRows.push([s.id, s.name, s.position, s.title, s.dept, s.workLocation, s.contract, s.isAdminOnly ? "Có" : "Không"]));
-    const wsStaff = XLSX.utils.aoa_to_sheet(staffRows);
-
+  function exportScheduleExcel(mode = "month", customStartISO = "", customMonthYM = "") {
+    if (typeof XLSX === "undefined") {
+      return showModal("Thiếu thư viện", "<p>Không tải được thư viện xuất file.</p>");
+    }
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "LCT_Va_import_excel");
-    XLSX.utils.book_append_sheet(wb, wsStaff, "DS_Nhan_Su");
-    const suffix = mode === "week" ? `Tuan_${weekNo}_${firstDate}` : state.selectedMonth;
-    XLSX.writeFile(wb, `Lich_Truc_Cong_Tac_${suffix}.xlsx`);
+    if (mode === "week") {
+      const anchor = customStartISO || document.getElementById("adminWeekAnchorInput").value || `${state.selectedMonth}-01`;
+      const dow = getDayOfWeekInfo(anchor).dow;
+      const mon = addDaysISO(anchor, dow === 0 ? -6 : 1 - dow);
+      const dates = getWeekDatesFromMonday(mon);
+      const wkNo = getISOWeekNumber(mon);
+      const ws = buildStyledLctSheet(dates, wkNo, `${formatVNDate(dates[0])} ĐẾN ${formatVNDate(dates[6])}`);
+      XLSX.utils.book_append_sheet(wb, ws, "LCT_Va_import_excel");
+      XLSX.writeFile(wb, `Lich_Cong_Tac_TYT_Hung_Long_Tuan_${wkNo}.xlsx`);
+    } else {
+      const ym = customMonthYM || state.selectedMonth;
+      const dates = getMonthDates(ym);
+      const wkNo = getISOWeekNumber(dates[0]);
+      const ws = buildStyledLctSheet(dates, wkNo, `${formatVNDate(dates[0])} ĐẾN ${formatVNDate(dates[dates.length - 1])}`);
+      XLSX.utils.book_append_sheet(wb, ws, "LCT_Va_import_excel");
+      XLSX.writeFile(wb, `Lich_Cong_Tac_TYT_Hung_Long_${ym}.xlsx`);
+    }
+  }
+
+  function openExportOptionsModal() {
+    const curMonth = state.selectedMonth || getTodayISO().slice(0, 7);
+    const defaultMon = `${curMonth}-01`;
+    showModal("Tùy Chọn Xuất File Excel", `
+      <div class="form-group">
+        <label class="form-label">1. Xuất Lịch Tuần (Thứ 2 – Chủ nhật bất kỳ)</label>
+        <div style="display:flex;gap:8px;">
+          <input type="date" class="form-control" id="expWeekStartInput" value="${defaultMon}" />
+          <button type="button" class="btn btn-primary btn-sm" id="btnDoExportWeek">Xuất tuần</button>
+        </div>
+      </div>
+      <div class="form-group" style="margin-top:14px;">
+        <label class="form-label">2. Xuất Lịch Tháng bất kỳ</label>
+        <div style="display:flex;gap:8px;">
+          <input type="month" class="form-control" id="expMonthInput" value="${curMonth}" />
+          <button type="button" class="btn btn-secondary btn-sm" id="btnDoExportMonth">Xuất tháng</button>
+        </div>
+      </div>
+    `);
+    document.getElementById("btnDoExportWeek").onclick = () => {
+      const d = document.getElementById("expWeekStartInput").value;
+      closeModal();
+      exportScheduleExcel("week", d, "");
+    };
+    document.getElementById("btnDoExportMonth").onclick = () => {
+      const ym = document.getElementById("expMonthInput").value;
+      closeModal();
+      exportScheduleExcel("month", "", ym);
+    };
   }
 
   function findStaffIdByName(name) {
@@ -1445,7 +1451,7 @@
             <td>${getStaffById(e.dyt2)?.name ? `<span class="chip chip-sky">${escapeHtml(getStaffById(e.dyt2).name)}</span>` : "—"}</td>
             <td>${hol ? `<span class="chip chip-amber">Nghỉ lễ</span>` : (hc.map(n => `<span class="chip chip-hc-dyt2">${escapeHtml(n)}</span>`).join("") || "—")}</td>
             <td>${off.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("") || "—"}</td>
-            <td>${(e.tasks || []).filter(t => !isHcDyt2Task(t)).map(t => `<div><span class="chip chip-amber">${escapeHtml(getStaffById(t.staffId)?.name || "")}</span> ${escapeHtml(t.session)}: ${escapeHtml(t.type)}</div>`).join("") || "—"}</td>
+            <td>${(e.tasks || []).filter(t => !isHcDyt2Task(t)).map(t => `<div><span class="chip chip-amber">${escapeHtml(getStaffById(t.staffId)?.name || "")}</span> ${escapeHtml(t.session)}: ${escapeHtml(t.type)}${t.note ? ` (${escapeHtml(t.note)})` : ""}</div>`).join("") || "—"}</td>
             <td>${warns.length ? warns.map(w => `<span class="chip chip-rose">${escapeHtml(w)}</span>`).join("") : `<span class="chip chip-emerald">Đạt</span>`}</td>
           </tr>`;
         }
@@ -1470,13 +1476,13 @@
           else mainPresent.push(s.name);
         }
       });
-      const pickedPresenceDate = document.getElementById("presenceDatePicker")?.value || "";
-      if (!pickedPresenceDate || pickedPresenceDate === iso) {
+      const presFilterDate = document.getElementById("presenceDatePicker")?.value || "";
+      if (!presFilterDate || presFilterDate === iso) {
         presenceHtml += `<tr class="${hol ? "holiday-row" : (getDayOfWeekInfo(iso).isWeekend ? "weekend-row" : "")}">
           <td class="sticky-name-col"><b>${formatVNDate(iso)}</b>${hol ? `<br><span class="chip chip-amber">${escapeHtml(hol.name)}</span>` : ""}</td>
           <td>${getDayOfWeekInfo(iso).label}</td>
-          <td><span class="chip chip-teal">${mainPresent.length} người</span> ${mainPresent.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("")}</td>
-          <td><span class="chip chip-sky">${dyt2Present.length} người</span> ${dyt2Present.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("")}</td>
+          <td><span class="chip chip-teal">${mainPresent.length} người</span> ${mainPresent.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("") || "—"}</td>
+          <td><span class="chip chip-sky">${dyt2Present.length} người</span> ${dyt2Present.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("") || "—"}</td>
           <td>${absentNames.length ? absentNames.map(n => `<span class="chip chip-rose">${escapeHtml(n)}</span>`).join("") : "—"}</td>
         </tr>`;
       }
@@ -1502,7 +1508,7 @@
         <td class="sticky-name-col"><b>${escapeHtml(s.name)}</b></td>
         <td>${i + 1}</td>
         <td><span class="chip chip-sky">${escapeHtml(s.dept)}</span></td>
-        <td><span class="chip ${s.workLocation === "Linh động 2 trụ sở" ? "chip-violet" : (s.workLocation === "Điểm Y tế 2" ? "chip-hc-dyt2" : "chip-teal")}">${escapeHtml(s.workLocation === "Linh động 2 trụ sở" ? "Linh động 2 trụ sở" : "Cố định " + s.workLocation)}</span></td>
+        <td><span class="chip ${s.workLocation === "Linh động 2 trụ sở" ? "chip-violet" : (s.workLocation === "Điểm Y tế 2" ? "chip-hc-dyt2" : "chip-teal")}">${escapeHtml(formatWorkLocationLabel(s.workLocation))}</span></td>
         <td>${escapeHtml(s.position)}</td>
         <td><span class="chip ${titleCls}">${escapeHtml(s.title)}</span></td>
         <td><span class="chip chip-slate">${escapeHtml(s.contract)}</span></td>
@@ -1621,20 +1627,15 @@
       inp.type = inp.type === "password" ? "text" : "password";
     };
     document.getElementById("btnSubmitUserLogin").onclick = () => {
-      const u = (document.getElementById("loginUsernameInput").value || "").trim().toLowerCase();
-      const pw = (document.getElementById("loginPasswordInput").value || "").trim();
+      const u = document.getElementById("loginUsernameInput").value.trim().toLowerCase();
+      const pw = document.getElementById("loginPasswordInput").value;
       const err = document.getElementById("loginErrorMsg");
       const acc = FIXED_ACCOUNTS[u];
       const chk = validateStrongPassword(pw);
-      const expectedPw = (state.accountPasswords && state.accountPasswords[u]) || (acc && acc.defaultPass) || "";
-      if (!acc || !chk.ok || (expectedPw !== pw && acc.defaultPass !== pw)) {
+      if (!acc || !chk.ok || (state.accountPasswords[u] || acc.defaultPass) !== pw) {
         err.textContent = acc ? (chk.ok ? "Mật khẩu không chính xác." : chk.msg) : "Tài khoản không tồn tại.";
         err.classList.remove("hidden");
         return;
-      }
-      if (state.accountPasswords && state.accountPasswords[u] !== pw && acc.defaultPass === pw) {
-        state.accountPasswords[u] = pw;
-        saveState();
       }
       err.classList.add("hidden");
       state.currentUser = u;
@@ -1671,33 +1672,46 @@
 
     document.getElementById("regSubmitterNameInput").oninput = () => refreshRegDatalists();
     document.getElementById("regTypeSelect").onchange = () => refreshRegDatalists();
-    document.getElementById("regStaffInput").oninput = e => {
-      resolveRegStaffIdFromInput();
-      renderRegStaffDropdown(e.target.value);
-      document.getElementById("regStaffDropdownList").classList.remove("hidden");
-    };
-    document.getElementById("regStaffInput").onfocus = e => {
-      renderRegStaffDropdown(e.target.value);
-      document.getElementById("regStaffDropdownList").classList.remove("hidden");
-    };
-    document.getElementById("btnToggleRegStaffDropdown").onclick = () => {
-      const box = document.getElementById("regStaffDropdownList");
-      renderRegStaffDropdown(document.getElementById("regStaffInput").value);
-      box.classList.toggle("hidden");
-    };
-    document.addEventListener("click", ev => {
-      const box = document.getElementById("regStaffDropdownList");
+    const renderRegStaffDropdown = () => {
       const inp = document.getElementById("regStaffInput");
-      const btn = document.getElementById("btnToggleRegStaffDropdown");
-      if (box && !box.contains(ev.target) && ev.target !== inp && ev.target !== btn) {
-        box.classList.add("hidden");
+      const dd = document.getElementById("regStaffDropdown");
+      if (!inp || !dd) return;
+      const q = String(inp.value || "").trim().toLowerCase();
+      const allowed = getAllowedStaffForRegistration();
+      const matches = q
+        ? allowed.filter(s => s.name.toLowerCase().includes(q) || s.dept.toLowerCase().includes(q))
+        : allowed;
+      if (!matches.length) {
+        dd.innerHTML = `<div style="padding:8px 12px;color:#64748b;font-size:13px;">Không tìm thấy nhân sự phù hợp</div>`;
+      } else {
+        dd.innerHTML = matches.map(s =>
+          `<button type="button" data-pick-staff="${s.id}" style="display:block;width:100%;text-align:left;border:none;background:#fff;padding:8px 12px;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:13px;"><b>${escapeHtml(s.name)}</b> <span style="color:#64748b;">(${escapeHtml(s.dept)})</span></button>`
+        ).join("");
+        dd.querySelectorAll("[data-pick-staff]").forEach(btn => {
+          btn.onclick = () => {
+            const st = getStaffById(btn.getAttribute("data-pick-staff"));
+            if (!st) return;
+            inp.value = `${st.name} (${st.dept})`;
+            document.getElementById("regStaffSelect").value = st.id;
+            dd.classList.add("hidden");
+          };
+        });
+      }
+      dd.classList.remove("hidden");
+    };
+    const regStaffInp = document.getElementById("regStaffInput");
+    regStaffInp.onfocus = renderRegStaffDropdown;
+    regStaffInp.oninput = () => { resolveRegStaffIdFromInput(); renderRegStaffDropdown(); };
+    document.addEventListener("click", (ev) => {
+      const dd = document.getElementById("regStaffDropdown");
+      if (dd && !ev.target.closest("#regStaffInput") && !ev.target.closest("#regStaffDropdown")) {
+        dd.classList.add("hidden");
       }
     });
-    document.getElementById("presenceDatePicker").onchange = () => renderAll();
-    document.getElementById("btnPresenceShowAll").onclick = () => {
-      document.getElementById("presenceDatePicker").value = "";
-      renderAll();
-    };
+    const presPicker = document.getElementById("presenceDatePicker");
+    if (presPicker) presPicker.onchange = () => renderAll();
+    const presAllBtn = document.getElementById("btnPresenceShowAll");
+    if (presAllBtn) presAllBtn.onclick = () => { if (presPicker) presPicker.value = ""; renderAll(); };
 
     document.getElementById("btnAutoScheduleWeek").onclick = () => { autoGenerateScheduleForDates(getSelectedWeekDates(), false); saveState(); renderAll(); };
     document.getElementById("btnFillEmptyWeek").onclick = () => { autoGenerateScheduleForDates(getSelectedWeekDates(), true); saveState(); renderAll(); };
@@ -1776,46 +1790,7 @@
 
     document.getElementById("btnChangeOwnPassword").onclick = openChangeOwnPasswordModal;
     document.getElementById("btnAdminManagePasswords").onclick = openAdminManagePasswordsModal;
-    document.getElementById("btnExportFileMenu").onclick = () => {
-      const defMon = `${state.selectedMonth}-01`;
-      const dow = getDayOfWeekInfo(defMon).dow;
-      const defaultMonDate = addDaysISO(defMon, dow === 0 ? -6 : 1 - dow);
-      showModal("Tùy Chọn Xuất File Lịch", `
-        <div class="form-group">
-          <label class="form-label">1. Xuất file tháng bất kỳ</label>
-          <div style="display:flex;gap:8px;">
-            <input type="month" class="form-control" id="exportMonthInput" value="${state.selectedMonth}" />
-            <button type="button" class="btn btn-primary btn-sm" id="btnConfirmExportMonth">Xuất tháng</button>
-          </div>
-        </div>
-        <div class="form-group" style="border-top:1px solid var(--slate-200);padding-top:10px;">
-          <label class="form-label">2. Xuất file tuần (Thứ 2 – Chủ nhật bất kỳ)</label>
-          <div style="display:flex;gap:8px;">
-            <input type="date" class="form-control" id="exportWeekStartInput" value="${defaultMonDate}" />
-            <button type="button" class="btn btn-primary btn-sm" id="btnConfirmExportWeek">Xuất tuần</button>
-          </div>
-          <div style="font-size:11.5px;color:var(--slate-500);margin-top:4px;">Hệ thống tự căn đúng 7 ngày từ Thứ 2 đến Chủ nhật chứa ngày bạn chọn.</div>
-        </div>
-      `);
-      document.getElementById("btnConfirmExportMonth").onclick = () => {
-        const ym = document.getElementById("exportMonthInput").value;
-        if (ym) state.selectedMonth = ym;
-        document.getElementById("monthPicker").value = state.selectedMonth;
-        closeModal();
-        exportScheduleExcel("month");
-      };
-      document.getElementById("btnConfirmExportWeek").onclick = () => {
-        const anchor = document.getElementById("exportWeekStartInput").value;
-        if (anchor) {
-          const d0 = getDayOfWeekInfo(anchor).dow;
-          const mon = addDaysISO(anchor, d0 === 0 ? -6 : 1 - d0);
-          document.getElementById("adminWeekAnchorInput").value = mon;
-          updateWeekRangeBadge();
-        }
-        closeModal();
-        exportScheduleExcel("week");
-      };
-    };
+    document.getElementById("btnExportExcel").onclick = openExportOptionsModal;
     document.getElementById("btnImportExcelTrigger").onclick = () => document.getElementById("inputExcelFile").click();
     document.getElementById("inputExcelFile").onchange = e => {
       const f = e.target.files && e.target.files[0];
@@ -1823,8 +1798,7 @@
       e.target.value = "";
     };
     document.getElementById("btnExportJson").onclick = exportJsonBackup;
-    const btnImportJsonTrigger = document.getElementById("btnImportJsonTrigger");
-    if (btnImportJsonTrigger) btnImportJsonTrigger.onclick = () => document.getElementById("inputJsonFile").click();
+    document.getElementById("btnImportJsonTrigger").onclick = () => document.getElementById("inputJsonFile").click();
     document.getElementById("inputJsonFile").onchange = e => {
       const f = e.target.files && e.target.files[0];
       if (f) importJsonBackupFile(f);
@@ -1855,28 +1829,13 @@
     });
   }
 
-  window.addEventListener("error", function(ev) {
-    const err = document.getElementById("loginErrorMsg");
-    if (err && !state.currentUser) {
-      err.textContent = "Lỗi trang: " + (ev.message || "Không rõ");
-      err.classList.remove("hidden");
-    }
-  });
-  try {
-    loadState();
-    try { const saved = sessionStorage.getItem(SESSION_AUTH_KEY); if (saved && FIXED_ACCOUNTS[saved]) { state.currentUser = saved; touchUserActivity(true); } } catch (_) {}
-    document.getElementById("monthPicker").value = state.selectedMonth;
-    document.getElementById("adminWeekAnchorInput").value = `${state.selectedMonth}-01`;
-    captureRecoveryIndexHtml();
-    bindEvents();
-    renderAll();
-  } catch (e) {
-    const err = document.getElementById("loginErrorMsg");
-    if (err) {
-      err.textContent = "Lỗi khởi tạo: " + (e && e.message ? e.message : String(e));
-      err.classList.remove("hidden");
-    }
-  }
+  loadState();
+  try { const saved = sessionStorage.getItem(SESSION_AUTH_KEY); if (saved && FIXED_ACCOUNTS[saved]) { state.currentUser = saved; touchUserActivity(true); } } catch (_) {}
+  document.getElementById("monthPicker").value = state.selectedMonth;
+  document.getElementById("adminWeekAnchorInput").value = `${state.selectedMonth}-01`;
+  captureRecoveryIndexHtml();
+  bindEvents();
+  renderAll();
 })();
 </script>
 </body>
