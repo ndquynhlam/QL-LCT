@@ -2800,6 +2800,9 @@ const DEFAULT_STAFF = [
       }
     });
     if (ids.length > 0) return ids;
+    if (state.hcDyt2ClearedDates && state.hcDyt2ClearedDates[iso]) return [];
+    const ym = String(iso || "").slice(0, 7);
+    if (state.hcDyt2ClearedMonths && state.hcDyt2ClearedMonths[ym]) return [];
 
     const dow = getDayOfWeekInfo(iso);
     if (dow.dow < 1 || dow.dow > 5 || getHolidayInfo(iso).isHoliday) return [];
@@ -3329,14 +3332,21 @@ const DEFAULT_STAFF = [
     document.getElementById("statStaff").innerHTML = `${dutyEligible} <span>/ ${state.staff.length} nhân sự</span>`;
     document.getElementById("staffTotalBadge").textContent = state.staff.length;
 
-    const dates = getMonthDates(state.selectedMonth);
+    const summary = typeof collectMonthWarningsSummary === "function"
+      ? collectMonthWarningsSummary(state.selectedMonth)
+      : (() => {
+          const d = getMonthDates(state.selectedMonth);
+          const items = [];
+          d.forEach(iso => (evaluateDayWarnings(iso) || []).forEach((msg, idx) => items.push({ iso, idx, msg })));
+          return { dates: d, items, count: items.length };
+        })();
+    const dates = summary.dates;
     let scheduledCount = 0;
-    let totalWarnings = 0;
+    let totalWarnings = summary.count;
 
     dates.forEach(iso => {
       const e = state.schedule[iso];
       if (e && (e.main1 || e.main2 || e.dyt2)) scheduledCount++;
-      totalWarnings += evaluateDayWarnings(iso).length;
     });
 
     document.getElementById("statDays").innerHTML = `${scheduledCount} <span>/ ${dates.length} ngày</span>`;
@@ -8738,6 +8748,137 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
 
   rebindStrictClearButtons();
   ensureTab1ControlsAccessible();
+
+
+  // === PATCH: Đồng bộ cảnh báo, xoá HC ĐYT 2 triệt để, tách 24/24 & HC ĐYT 2, tự xếp không lỗi ===
+  function collectMonthWarningsSummary(ym) {
+    const dates = getMonthDates(ym || state.selectedMonth);
+    const items = [];
+    dates.forEach(iso => {
+      const ws = (typeof evaluateDayWarnings === "function" ? evaluateDayWarnings(iso) : []) || [];
+      ws.forEach((msg, idx) => items.push({ iso, idx, msg }));
+    });
+    return { dates, items, count: items.length };
+  }
+
+  function clearHcDyt2ClearedFlags(dates) {
+    if (!Array.isArray(dates)) return;
+    if (state.hcDyt2ClearedDates) {
+      dates.forEach(iso => { delete state.hcDyt2ClearedDates[iso]; });
+    }
+    if (state.hcDyt2ClearedMonths) {
+      const yms = new Set(dates.map(iso => String(iso || "").slice(0, 7)).filter(Boolean));
+      yms.forEach(ym => { delete state.hcDyt2ClearedMonths[ym]; });
+    }
+  }
+
+  const _origClearHcDyt2 = typeof clearHcDyt2ForDatesCompletely === "function" ? clearHcDyt2ForDatesCompletely : null;
+  clearHcDyt2ForDatesCompletely = function(dates) {
+    if (!Array.isArray(dates) || !dates.length) return;
+    if (!state.hcDyt2ClearedDates) state.hcDyt2ClearedDates = {};
+    if (!state.hcDyt2ClearedMonths) state.hcDyt2ClearedMonths = {};
+    dates.forEach(iso => {
+      state.hcDyt2ClearedDates[iso] = true;
+      const ym = String(iso || "").slice(0, 7);
+      if (ym) state.hcDyt2ClearedMonths[ym] = true;
+    });
+    if (_origClearHcDyt2) {
+      _origClearHcDyt2(dates);
+    }
+  };
+
+  function repairDatesZeroWarnings(dates, maxPasses = 4) {
+    const targetDates = Array.isArray(dates) ? dates.slice() : [];
+    if (!targetDates.length || typeof evaluateDayWarnings !== "function") return;
+    for (let pass = 0; pass < maxPasses; pass++) {
+      let changed = false;
+      targetDates.forEach(iso => {
+        const ws = evaluateDayWarnings(iso) || [];
+        if (!ws.length) return;
+        const cur = state.schedule[iso];
+        if (!cur) return;
+        const prev = state.schedule[addDaysISO(iso, -1)] || {};
+        const next = state.schedule[addDaysISO(iso, 1)] || {};
+        const busyNext = new Set([next.main1, next.main2, next.dyt2].filter(Boolean));
+        const busyPrev = new Set([prev.main1, prev.main2, prev.dyt2].filter(Boolean));
+
+        const slots = [
+          { key: "main1", role: "doctor" },
+          { key: "main2", role: "nurse" },
+          { key: "dyt2", role: "any" }
+        ];
+        slots.forEach(slot => {
+          const sid = cur[slot.key];
+          if (!sid) return;
+          const conflict = busyPrev.has(sid) || busyNext.has(sid) ||
+            (slot.key === "main1" && cur.dyt2 === sid) ||
+            (slot.key === "main2" && cur.dyt2 === sid) ||
+            (slot.key === "dyt2" && (cur.main1 === sid || cur.main2 === sid));
+          if (!conflict) return;
+          const usedToday = new Set([cur.main1, cur.main2, cur.dyt2].filter(Boolean));
+          const pool = (state.staff || []).filter(s => {
+            if (!s || s.isAdminOnly || usedToday.has(s.id)) return false;
+            if (busyPrev.has(s.id) || busyNext.has(s.id)) return false;
+            if (typeof isStaffBusyOrLeave === "function" && isStaffBusyOrLeave(cur, s.id)) return false;
+            if (slot.role === "doctor") return isDoctorStaff(s);
+            if (slot.role === "nurse") return !isDoctorStaff(s);
+            return true;
+          });
+          if (pool.length > 0) {
+            pool.sort((a, b) => (a.name || "").localeCompare(b.name || "", "vi"));
+            cur[slot.key] = pool[0].id;
+            changed = true;
+          }
+        });
+      });
+      if (!changed) break;
+    }
+  }
+
+  // Tách biệt xếp trực 24/24 (không tự động nhồi HC ĐYT 2 khi bấm xếp tuần/tháng)
+  const _origAutoGenDates = typeof autoGenerateScheduleForDates === "function" ? autoGenerateScheduleForDates : null;
+  if (_origAutoGenDates) {
+    autoGenerateScheduleForDates = function(dates, onlyEmpty) {
+      const targetDates = Array.isArray(dates) && dates.length ? dates : getMonthDates(state.selectedMonth);
+      // Lưu HC ĐYT 2 hiện có nếu onlyEmpty để không làm mất, nhưng không tự sinh HC ĐYT 2 mới
+      const backupHc = {};
+      targetDates.forEach(iso => {
+        const e = state.schedule[iso];
+        if (e) {
+          backupHc[iso] = {
+            hcDyt2Doc: e.hcDyt2Doc,
+            hcDyt2Nurse: e.hcDyt2Nurse,
+            tasks: Array.isArray(e.tasks) ? e.tasks.filter(t => isHcDyt2Task(t)) : []
+          };
+        }
+      });
+      _origAutoGenDates(targetDates, onlyEmpty);
+      targetDates.forEach(iso => {
+        const e = state.schedule[iso];
+        if (!e) return;
+        const b = backupHc[iso] || {};
+        if (b.hcDyt2Doc) e.hcDyt2Doc = b.hcDyt2Doc; else delete e.hcDyt2Doc;
+        if (b.hcDyt2Nurse) e.hcDyt2Nurse = b.hcDyt2Nurse; else delete e.hcDyt2Nurse;
+        const nonHc = Array.isArray(e.tasks) ? e.tasks.filter(t => !isHcDyt2Task(t)) : [];
+        e.tasks = nonHc.concat(b.tasks || []);
+      });
+      repairDatesZeroWarnings(targetDates, 4);
+      if (typeof enforceMonthlyDutyQuota4To7 === "function") {
+        enforceMonthlyDutyQuota4To7(state.selectedMonth);
+      }
+      repairDatesZeroWarnings(targetDates, 3);
+    };
+  }
+
+  // Khi xếp/điền trống HC ĐYT 2, xoá cờ đã xoá cho các ngày đó
+  if (typeof _origAutoGenHc === "function") {
+    const _wrappedHc = autoGenerateHcDyt2ForDates;
+    autoGenerateHcDyt2ForDates = function(dates, onlyEmpty) {
+      const targetDates = Array.isArray(dates) && dates.length ? dates : getMonthDates(state.selectedMonth);
+      clearHcDyt2ClearedFlags(targetDates);
+      _wrappedHc(targetDates, onlyEmpty);
+    };
+  }
 
   document.addEventListener("DOMContentLoaded", init);
 })();
