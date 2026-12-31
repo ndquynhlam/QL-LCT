@@ -8397,6 +8397,326 @@ document.getElementById("btnAutoSchedule").onclick = () => safeRun(() => {
     });
   }
 
+
+  /* =====================================================================
+     QUY TẮC BỔ SUNG v2026.12.31 (GIỮ NGUYÊN 100% QUY TẮC, GIAO DIỆN, LOGIC CŨ)
+     1. Xoá lịch xoá triệt để tất cả (trực 24/24 + HC ĐYT 2 + tasks) & đồng bộ Tab 1 web/đt
+     2. Xếp lịch tự động đảm bảo quy tắc & tự động xếp thay thế nếu có lỗi/cảnh báo
+     ===================================================================== */
+  function clearScheduleDayCompletely(iso) {
+    if (!iso) return;
+    delete state.schedule[iso];
+  }
+
+  function clearScheduleDatesCompletely(dates) {
+    if (!Array.isArray(dates)) return [];
+    const cleared = [];
+    dates.forEach(iso => {
+      if (state.schedule[iso] !== undefined) {
+        delete state.schedule[iso];
+        cleared.push(iso);
+      } else {
+        delete state.schedule[iso];
+      }
+    });
+    return cleared;
+  }
+
+  function clearHcDyt2ForDatesCompletely(dates) {
+    if (!Array.isArray(dates)) return;
+    dates.forEach(iso => {
+      const e = state.schedule[iso];
+      if (!e) return;
+      delete e.hcDyt2Doc;
+      delete e.hcDyt2Nurse;
+      if (Array.isArray(e.tasks)) {
+        e.tasks = e.tasks.filter(t => !isHcDyt2Task(t));
+      }
+      if (!e.main1 && !e.main2 && !e.dyt2 && (!Array.isArray(e.tasks) || e.tasks.length === 0)) {
+        delete state.schedule[iso];
+      }
+    });
+  }
+
+  function repairDayWarningsWithReplacements(iso, datesContext) {
+    if (!state.schedule[iso]) {
+      state.schedule[iso] = { main1: "", main2: "", dyt2: "", tasks: [] };
+    }
+    const dayObj = state.schedule[iso];
+    if (!Array.isArray(dayObj.tasks)) dayObj.tasks = [];
+
+    const prevIso = addDaysISO(iso, -1);
+    const nextIso = addDaysISO(iso, 1);
+    const prevE = state.schedule[prevIso] || {};
+    const nextE = state.schedule[nextIso] || {};
+    const prevDuty = new Set([prevE.main1, prevE.main2, prevE.dyt2].filter(Boolean));
+    const nextDuty = new Set([nextE.main1, nextE.main2, nextE.dyt2].filter(Boolean));
+    const dow = getDayOfWeekInfo(iso);
+    const hol = getHolidayInfo(iso);
+
+    const isLeaveOrAbsentTask = (t) => {
+      if (!t || !t.staffId) return false;
+      const tp = String(t.type || "").toLowerCase();
+      return tp.includes("nghỉ") || tp.includes("vắng") || t.workLocation === "Không có mặt tại đơn vị";
+    };
+    const busyIds = new Set(dayObj.tasks.filter(isLeaveOrAbsentTask).map(t => t.staffId));
+
+    const eligibleAll = state.staff.filter(s => !s.isAdminOnly);
+    const leadPool = eligibleAll.filter(s => isClinicalLeadTitle(s.title));
+    const nursePool = eligibleAll.filter(s => isNurseOrMidwifeTitle(s.title));
+
+    const monthDates = Array.isArray(datesContext) && datesContext.length ? datesContext : getMonthDates(iso.slice(0, 7));
+    const dutyCntMap = {};
+    eligibleAll.forEach(s => { dutyCntMap[s.id] = 0; });
+    monthDates.forEach(d => {
+      const e = state.schedule[d] || {};
+      [e.main1, e.main2, e.dyt2].filter(Boolean).forEach(id => {
+        if (dutyCntMap[id] !== undefined) dutyCntMap[id]++;
+      });
+    });
+
+    const pickReplacement = (pool, excludeIds, requireDoctor) => {
+      const ex = new Set((excludeIds || []).filter(Boolean));
+      const strict = pool.filter(s => {
+        if (ex.has(s.id)) return false;
+        if (prevDuty.has(s.id) || nextDuty.has(s.id)) return false;
+        if (busyIds.has(s.id)) return false;
+        if (requireDoctor && s.title !== "Bác sĩ") return false;
+        return true;
+      });
+      const fallback1 = pool.filter(s => !ex.has(s.id) && !prevDuty.has(s.id) && !busyIds.has(s.id));
+      const fallback2 = pool.filter(s => !ex.has(s.id));
+      const src = strict.length ? strict : (fallback1.length ? fallback1 : fallback2);
+      if (!src.length) return "";
+      src.sort((a, b) => (dutyCntMap[a.id] || 0) - (dutyCntMap[b.id] || 0) || a.name.localeCompare(b.name, "vi"));
+      return src[0].id;
+    };
+
+    // 1. Loại bỏ nhân sự trực bị trùng với lịch nghỉ/vắng/công tác không có mặt hoặc ra trực liền kề
+    ["main1", "main2", "dyt2"].forEach(slot => {
+      const curId = dayObj[slot];
+      const st = getStaffById(curId);
+      const bad = !st || st.isAdminOnly || busyIds.has(curId) || prevDuty.has(curId);
+      if (bad) {
+        if (curId && dutyCntMap[curId] !== undefined) dutyCntMap[curId] = Math.max(0, dutyCntMap[curId] - 1);
+        dayObj[slot] = "";
+      }
+    });
+
+    // 2. Loại bỏ trùng người trực trong cùng ngày
+    const seenSlotIds = new Set();
+    ["main1", "main2", "dyt2"].forEach(slot => {
+      const curId = dayObj[slot];
+      if (!curId) return;
+      if (seenSlotIds.has(curId)) {
+        dayObj[slot] = "";
+      } else {
+        seenSlotIds.add(curId);
+      }
+    });
+
+    // 3. Đảm bảo đủ vị trí trực Điểm chính (1 BS/YS + 1 ĐD/HS) và ĐYT 2 (1 ĐD/HS)
+    if (!dayObj.main1) {
+      const rep = pickReplacement(leadPool, [dayObj.main2, dayObj.dyt2], dow.isWeekend);
+      if (rep) dayObj.main1 = rep;
+    }
+    if (!dayObj.main2) {
+      const rep = pickReplacement(nursePool, [dayObj.main1, dayObj.dyt2], false);
+      if (rep) dayObj.main2 = rep;
+    }
+    if (!dayObj.dyt2) {
+      const rep = pickReplacement(nursePool, [dayObj.main1, dayObj.main2], false);
+      if (rep) dayObj.dyt2 = rep;
+    }
+
+    // 4. Đảm bảo ngày hành chính (T2-T6, không nghỉ lễ) có ít nhất 1 Bác sĩ tại Điểm chính
+    if (dow.dow >= 1 && dow.dow <= 5 && !hol.isHoliday) {
+      const s1 = getStaffById(dayObj.main1);
+      const s2 = getStaffById(dayObj.main2);
+      const hasDocMain = (s1 && s1.title === "Bác sĩ") || (s2 && s2.title === "Bác sĩ");
+      if (!hasDocMain) {
+        const docPool = state.staff.filter(s => s.title === "Bác sĩ" && !s.isAdminOnly && s.id !== dayObj.dyt2 && !prevDuty.has(s.id) && !busyIds.has(s.id));
+        if (docPool.length) {
+          docPool.sort((a, b) => (dutyCntMap[a.id] || 0) - (dutyCntMap[b.id] || 0));
+          dayObj.main1 = docPool[0].id;
+        }
+      }
+    }
+
+    // 5. Dọn các task công tác/nghỉ xung đột trực tiếp với ca trực 24/24 cùng ngày
+    const dutySetFinal = new Set([dayObj.main1, dayObj.main2, dayObj.dyt2].filter(Boolean));
+    dayObj.tasks = dayObj.tasks.filter(t => {
+      if (!t || !t.staffId) return false;
+      const tp = String(t.type || "").trim().toLowerCase();
+      if (tp === "trực điểm chính" || tp === "trực đyt 2") return false;
+      if (isHcDyt2Task(t)) return true;
+      return !dutySetFinal.has(t.staffId);
+    });
+  }
+
+  function autoRepairScheduleDates(dates) {
+    if (!Array.isArray(dates) || !dates.length) return;
+    for (let pass = 0; pass < 3; pass++) {
+      let anyWarn = false;
+      dates.forEach(iso => {
+        const w = evaluateDayWarnings(iso);
+        if (w.length > 0) {
+          anyWarn = true;
+          repairDayWarningsWithReplacements(iso, dates);
+        }
+      });
+      if (!anyWarn) break;
+    }
+  }
+
+  function ensureTab1ControlsAccessible() {
+    const ids = [
+      "monthPicker", "filterStaffSearchInput", "chkOnlyWarnings",
+      "btnExportExcel", "btnImportExcelTrigger",
+      "adminWeekAnchorInput", "btnAutoScheduleWeek", "btnFillEmptyWeek", "btnClearWeek",
+      "btnAutoSchedule", "btnFillEmpty", "btnClearMonthGrid",
+      "btnAutoScheduleHcDyt2", "btnFillEmptyHcDyt2", "btnClearHcDyt2",
+      "btnExportJson", "btnImportJsonTrigger", "btnManageHolidays"
+    ];
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.disabled = false;
+      el.style.pointerEvents = "auto";
+      el.style.touchAction = "manipulation";
+    });
+  }
+
+  // Bọc thêm tự động sửa lỗi & thay thế vào cuối autoGenerateSchedule, autoGenerateScheduleForDates, autoGenerateHcDyt2ForDates
+  const _origAutoGenMonth = typeof autoGenerateSchedule === "function" ? autoGenerateSchedule : null;
+  if (_origAutoGenMonth) {
+    autoGenerateSchedule = function(onlyEmpty) {
+      _origAutoGenMonth(onlyEmpty);
+      const dates = getMonthDates(state.selectedMonth);
+      autoRepairScheduleDates(dates);
+      saveState(true);
+      renderAll();
+    };
+  }
+
+  const _origAutoGenDates = typeof autoGenerateScheduleForDates === "function" ? autoGenerateScheduleForDates : null;
+  if (_origAutoGenDates) {
+    autoGenerateScheduleForDates = function(dates, onlyEmpty, labelPrefix) {
+      _origAutoGenDates(dates, onlyEmpty, labelPrefix);
+      autoRepairScheduleDates(dates);
+      saveState(true);
+      renderAll();
+    };
+  }
+
+  const _origAutoGenHc = typeof autoGenerateHcDyt2ForDates === "function" ? autoGenerateHcDyt2ForDates : null;
+  if (_origAutoGenHc) {
+    autoGenerateHcDyt2ForDates = function(dates, onlyEmpty) {
+      _origAutoGenHc(dates, onlyEmpty);
+      autoRepairScheduleDates(dates);
+      saveState(true);
+      renderAll();
+    };
+  }
+
+  // Đồng bộ lại các nút Xoá tuần / Xoá tháng / Xoá HC ĐYT 2 để xoá triệt để cả trực 24/24 và HC ĐYT 2
+  function rebindStrictClearButtons() {
+    const btnClearWeek = document.getElementById("btnClearWeek");
+    if (btnClearWeek) {
+      const clone = btnClearWeek.cloneNode(true);
+      btnClearWeek.parentNode.replaceChild(clone, btnClearWeek);
+      clone.addEventListener("click", () => safeRun(() => {
+        if (!state.isAdmin || typeof getSelectedAdminWeekDates !== "function") return;
+        const wDates = getSelectedAdminWeekDates();
+        confirmActionWarningModal({
+          title: "Xoá Toàn Bộ Lịch Tuần",
+          warningText: `Bạn có chắc chắn muốn xoá TẤT CẢ (bao gồm trực 24/24, HC ĐYT 2 và lịch công tác/nghỉ) từ ${formatVNDate(wDates[0])} đến ${formatVNDate(wDates[6])}?`,
+          confirmLabel: "Xác nhận xoá tất cả tuần",
+          cancelLabel: "Giữ nguyên",
+          confirmClass: "btn-danger",
+          onConfirm: () => {
+            clearScheduleDatesCompletely(wDates);
+            dispatchEmailChangeNotification(
+              "Xoá lịch tuần",
+              `Đã xoá toàn bộ lịch tuần (${formatVNDate(wDates[0])} – ${formatVNDate(wDates[6])})`,
+              "Xoá triệt để trực 24/24, HC ĐYT 2 và công tác/nghỉ.",
+              wDates
+            );
+            saveState(true);
+            renderAll();
+          }
+        });
+      }));
+    }
+
+    const btnClearMonth = document.getElementById("btnClearMonthGrid");
+    if (btnClearMonth) {
+      const clone = btnClearMonth.cloneNode(true);
+      btnClearMonth.parentNode.replaceChild(clone, btnClearMonth);
+      clone.addEventListener("click", () => safeRun(() => {
+        if (!state.isAdmin) return;
+        const mDates = getMonthDates(state.selectedMonth);
+        confirmActionWarningModal({
+          title: "Xoá Toàn Bộ Lịch Tháng",
+          warningText: `Bạn có chắc chắn muốn xoá TẤT CẢ (bao gồm trực 24/24, HC ĐYT 2 và lịch công tác/nghỉ) của tháng ${formatVNMonthYear(state.selectedMonth)}?`,
+          confirmLabel: "Xác nhận xoá tất cả tháng",
+          cancelLabel: "Giữ nguyên",
+          confirmClass: "btn-danger",
+          onConfirm: () => {
+            clearScheduleDatesCompletely(mDates);
+            dispatchEmailChangeNotification(
+              "Xoá lịch tháng",
+              `Đã xoá toàn bộ lịch tháng ${formatVNMonthYear(state.selectedMonth)}`,
+              "Xoá triệt để trực 24/24, HC ĐYT 2 và công tác/nghỉ.",
+              mDates
+            );
+            saveState(true);
+            renderAll();
+          }
+        });
+      }));
+    }
+
+    const btnClearHc = document.getElementById("btnClearHcDyt2");
+    if (btnClearHc) {
+      const clone = btnClearHc.cloneNode(true);
+      btnClearHc.parentNode.replaceChild(clone, btnClearHc);
+      clone.addEventListener("click", () => safeRun(() => {
+        if (!state.isAdmin) return;
+        const mDates = getMonthDates(state.selectedMonth);
+        confirmActionWarningModal({
+          title: "Xoá Toàn Bộ HC ĐYT 2 Tháng",
+          warningText: `Bạn có chắc chắn muốn xoá toàn bộ phân công HC ĐYT 2 của tháng ${formatVNMonthYear(state.selectedMonth)}?`,
+          confirmLabel: "Xác nhận xoá HC ĐYT 2",
+          cancelLabel: "Giữ nguyên",
+          confirmClass: "btn-danger",
+          onConfirm: () => {
+            clearHcDyt2ForDatesCompletely(mDates);
+            dispatchEmailChangeNotification(
+              "Xoá HC ĐYT 2",
+              `Đã xoá toàn bộ HC ĐYT 2 tháng ${formatVNMonthYear(state.selectedMonth)}`,
+              "Xoá hcDyt2Doc, hcDyt2Nurse và các mục HC ĐYT 2.",
+              mDates
+            );
+            saveState(true);
+            renderAll();
+          }
+        });
+      }));
+    }
+  }
+
+  const _origRenderAll = typeof renderAll === "function" ? renderAll : null;
+  if (_origRenderAll) {
+    renderAll = function() {
+      _origRenderAll();
+      ensureTab1ControlsAccessible();
+    };
+  }
+
+  rebindStrictClearButtons();
+  ensureTab1ControlsAccessible();
+
   document.addEventListener("DOMContentLoaded", init);
 })();
 </script>
