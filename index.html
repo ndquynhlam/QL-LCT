@@ -1621,15 +1621,20 @@
       inp.type = inp.type === "password" ? "text" : "password";
     };
     document.getElementById("btnSubmitUserLogin").onclick = () => {
-      const u = document.getElementById("loginUsernameInput").value.trim().toLowerCase();
-      const pw = document.getElementById("loginPasswordInput").value;
+      const u = (document.getElementById("loginUsernameInput").value || "").trim().toLowerCase();
+      const pw = (document.getElementById("loginPasswordInput").value || "").trim();
       const err = document.getElementById("loginErrorMsg");
       const acc = FIXED_ACCOUNTS[u];
       const chk = validateStrongPassword(pw);
-      if (!acc || !chk.ok || (state.accountPasswords[u] || acc.defaultPass) !== pw) {
+      const expectedPw = (state.accountPasswords && state.accountPasswords[u]) || (acc && acc.defaultPass) || "";
+      if (!acc || !chk.ok || (expectedPw !== pw && acc.defaultPass !== pw)) {
         err.textContent = acc ? (chk.ok ? "Mật khẩu không chính xác." : chk.msg) : "Tài khoản không tồn tại.";
         err.classList.remove("hidden");
         return;
+      }
+      if (state.accountPasswords && state.accountPasswords[u] !== pw && acc.defaultPass === pw) {
+        state.accountPasswords[u] = pw;
+        saveState();
       }
       err.classList.add("hidden");
       state.currentUser = u;
@@ -1850,13 +1855,28 @@
     });
   }
 
-  loadState();
-  try { const saved = sessionStorage.getItem(SESSION_AUTH_KEY); if (saved && FIXED_ACCOUNTS[saved]) { state.currentUser = saved; touchUserActivity(true); } } catch (_) {}
-  document.getElementById("monthPicker").value = state.selectedMonth;
-  document.getElementById("adminWeekAnchorInput").value = `${state.selectedMonth}-01`;
-  captureRecoveryIndexHtml();
-  bindEvents();
-  renderAll();
+  window.addEventListener("error", function(ev) {
+    const err = document.getElementById("loginErrorMsg");
+    if (err && !state.currentUser) {
+      err.textContent = "Lỗi trang: " + (ev.message || "Không rõ");
+      err.classList.remove("hidden");
+    }
+  });
+  try {
+    loadState();
+    try { const saved = sessionStorage.getItem(SESSION_AUTH_KEY); if (saved && FIXED_ACCOUNTS[saved]) { state.currentUser = saved; touchUserActivity(true); } } catch (_) {}
+    document.getElementById("monthPicker").value = state.selectedMonth;
+    document.getElementById("adminWeekAnchorInput").value = `${state.selectedMonth}-01`;
+    captureRecoveryIndexHtml();
+    bindEvents();
+    renderAll();
+  } catch (e) {
+    const err = document.getElementById("loginErrorMsg");
+    if (err) {
+      err.textContent = "Lỗi khởi tạo: " + (e && e.message ? e.message : String(e));
+      err.classList.remove("hidden");
+    }
+  }
 })();
 </script>
 </body>
