@@ -1078,8 +1078,7 @@
       ["STT", "Họ và tên", "Buổi", ...dates.map(iso => {
         const dow = getDayOfWeekInfo(iso);
         const shortDow = dow.dow === 0 ? "CN" : `T${dow.dow + 1}`;
-        return `${shortDow}
-${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+        return `${shortDow}\n${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
       })]
     ];
 
