@@ -56,24 +56,38 @@
   .btn-danger { background: var(--rose-100); color: #9f1239; border-color: #fecdd3; }
   .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
   .btn-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-  .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--slate-200); border-radius: 10px; background: #fff; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 9px 11px; border-bottom: 1px solid var(--slate-200); border-right: 1px solid var(--slate-100); text-align: left; vertical-align: top; }
+  .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--slate-200); border-radius: 10px; background: #fff; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+  th, td { padding: 9px 11px; border-bottom: 1px solid var(--slate-200); border-right: 1px solid var(--slate-100); text-align: left; vertical-align: middle; }
   th { background: var(--slate-50); color: var(--slate-700); font-weight: 700; font-size: 12px; text-transform: uppercase; white-space: nowrap; }
-  .sticky-col { position: sticky; left: 0; background: #fff; z-index: 2; }
+  .sticky-col { position: sticky; left: 0; background: #fff; z-index: 3; box-shadow: 2px 0 6px -2px rgba(15,23,42,.12); }
+  th.sticky-col { background: var(--slate-50); z-index: 4; }
+  .sticky-name-col { position: sticky; left: 0; background: #fff; z-index: 3; min-width: 150px; max-width: 210px; box-shadow: 2px 0 6px -2px rgba(15,23,42,.12); }
+  th.sticky-name-col { background: var(--slate-50); z-index: 4; }
   tr.today-row td { background: var(--teal-50); }
-  tr.weekend-row td { background: #fafafa; }
+  tr.weekend-row td { background: #f8fafc; }
+  tr.holiday-row td { background: #fffbeb; }
   tr.warn-row td { background: var(--rose-50); }
   tr.highlight-added td { background: #fef3c7 !important; transition: background 0.6s; }
-  .chip { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; margin: 1px 2px 1px 0; }
-  .chip-teal { background: var(--teal-100); color: var(--teal-900); }
-  .chip-hc-dyt2 { background: #cffafe; color: #0e7490; border: 1px solid #22d3ee; font-weight: 700; }
-  .chip-sky { background: #ede9fe; color: #5b21b6; }
-  .chip-amber { background: var(--amber-100); color: #92400e; }
-  .chip-rose { background: var(--rose-100); color: #9f1239; }
-  .chip-emerald { background: var(--emerald-100); color: #065f46; }
-  .chip-slate { background: var(--slate-100); color: var(--slate-700); }
-  .dept-header-row td { background: var(--teal-50) !important; color: var(--teal-900); font-weight: 800; }
+  .chip { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; margin: 1px 2px 1px 0; white-space: nowrap; }
+  .chip-teal { background: var(--teal-100); color: var(--teal-900); border: 1px solid #99f6e4; }
+  .chip-hc-dyt2 { background: #cffafe; color: #0e7490; border: 1px solid #67e8f9; font-weight: 700; }
+  .chip-sky { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+  .chip-violet { background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; }
+  .chip-amber { background: var(--amber-100); color: #92400e; border: 1px solid #fde68a; }
+  .chip-rose { background: var(--rose-100); color: #9f1239; border: 1px solid #fecdd3; }
+  .chip-emerald { background: var(--emerald-100); color: #065f46; border: 1px solid #a7f3d0; }
+  .chip-slate { background: var(--slate-100); color: var(--slate-700); border: 1px solid var(--slate-200); }
+  .num-cell { text-align: center; font-weight: 700; }
+  .num-zero { color: #94a3b8; font-weight: 500; }
+  .num-main { background: #f0fdfa; color: #0f766e; }
+  .num-dyt2 { background: #f0f9ff; color: #0369a1; }
+  .num-hc { background: #ecfeff; color: #0e7490; }
+  .num-total { background: #ede9fe; color: #5b21b6; }
+  .num-wk { background: #fffbeb; color: #b45309; }
+  .num-work { background: #eff6ff; color: #1d4ed8; }
+  .num-leave { background: #fff1f2; color: #be123c; }
+  .dept-header-row td { background: var(--teal-50) !important; color: var(--teal-900); font-weight: 800; position: sticky; left: 0; }
   .bottom-nav {
     position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--slate-200);
     display: grid; grid-template-columns: repeat(6, 1fr); padding: 5px 4px; z-index: 50;
@@ -83,7 +97,7 @@
   .nav-badge { position: absolute; top: 2px; right: 10px; background: var(--rose-600); color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 999px; }
   .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 100; }
   .modal-backdrop.open { display: flex; }
-  .modal-box { background: #fff; border-radius: 16px; width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto; padding: 16px; }
+  .modal-box { background: #fff; border-radius: 16px; width: 100%; max-width: 540px; max-height: 88vh; overflow-y: auto; padding: 16px; }
   .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   .modal-title { margin: 0; font-size: 16px; font-weight: 700; }
   .modal-close { border: none; background: var(--slate-100); width: 30px; height: 30px; border-radius: 50%; cursor: pointer; }
@@ -94,6 +108,9 @@
   .leader-row-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; padding: 10px 12px; background: var(--slate-50); border-radius: 10px; border: 1px solid var(--slate-200); }
   .leader-role-text { font-size: 12px; color: var(--teal-800); font-weight: 700; }
   .leader-name-text { font-size: 14px; font-weight: 800; color: var(--slate-900); }
+  .staff-check-list { max-height: 190px; overflow-y: auto; border: 1px solid var(--slate-200); border-radius: 10px; padding: 8px; background: var(--slate-50); }
+  .staff-check-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-bottom: 1px solid var(--slate-200); font-size: 13px; }
+  .staff-check-item:last-child { border-bottom: none; }
 </style>
 </head>
 <body>
@@ -111,7 +128,7 @@
       <label class="form-label">Tên đăng nhập *</label>
       <input type="text" class="form-control" id="loginUsernameInput" list="fixedUsersDatalist" autocomplete="username" />
       <datalist id="fixedUsersDatalist">
-        <option value="tythunglong">Admin – Phòng Hành chính, BGĐ</option>
+        <option value="tythunglong">Quản trị – Phòng Hành chính, Ban Giám đốc</option>
         <option value="phongdanso">Phòng Dân số</option>
         <option value="khoaduoc">Khoa Dược</option>
         <option value="khoakhambenh">Khoa Khám bệnh</option>
@@ -129,7 +146,7 @@
     <div id="loginErrorMsg" class="hidden banner err"></div>
     <button type="button" class="btn btn-primary btn-block" id="btnSubmitUserLogin">Đăng nhập hệ thống</button>
     <div style="border-top:1px solid #e2e8f0;padding-top:10px;margin-top:10px;">
-      <button type="button" class="link-btn" id="btnOpenForgotPasswordModal">Quên mật khẩu? Gửi yêu cầu về Admin cấp lại</button>
+      <button type="button" class="link-btn" id="btnOpenForgotPasswordModal">Quên mật khẩu? Gửi yêu cầu về Quản trị cấp lại</button>
     </div>
   </div>
 </div>
@@ -149,7 +166,7 @@
     <div class="summary-grid">
       <div class="stat-box"><div class="stat-label">Nhân sự trực</div><div class="stat-val" id="statStaff">0 <span>/ 30</span></div></div>
       <div class="stat-box"><div class="stat-label">Ngày đã xếp</div><div class="stat-val" id="statDays">0 <span>/ 30</span></div></div>
-      <div class="stat-box"><div class="stat-label">Chờ Admin duyệt</div><div class="stat-val" id="statPending">0 <span>đăng ký</span></div></div>
+      <div class="stat-box"><div class="stat-label">Chờ Quản trị duyệt</div><div class="stat-val" id="statPending">0 <span>đăng ký</span></div></div>
       <div class="stat-box"><div class="stat-label">Cảnh báo quy tắc</div><div class="stat-val" id="statWarnings">0 <span>lỗi</span></div></div>
     </div>
     <div class="banner ok" id="globalBanner">Hợp lệ.</div>
@@ -176,16 +193,17 @@
         <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:6px 10px;border:1px solid var(--slate-300);border-radius:8px;cursor:pointer;">
           <input type="checkbox" id="chkOnlyWarnings" /> Chỉ ngày có cảnh báo
         </label>
-        <button type="button" class="btn btn-primary btn-sm" id="btnExportExcel">Xuất Excel (.xlsx)</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btnImportExcelTrigger">Nhập Excel (.xlsx)</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnExportExcel">Xuất bảng tính tháng</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnExportExcelWeek">Xuất bảng tính tuần</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnImportExcelTrigger">Nhập bảng tính</button>
         <input type="file" id="inputExcelFile" accept=".xlsx,.xls" class="hidden" />
       </div>
 
       <div class="card hidden" id="adminScheduleTools" style="background:var(--teal-50);border-color:#99f6e4;padding:12px;">
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
-          <span style="font-size:12px;font-weight:700;">Tuần (T2–CN):</span>
+          <span style="font-size:12px;font-weight:700;">Tuần (Thứ 2 – Chủ nhật):</span>
           <input type="date" class="form-control" id="adminWeekAnchorInput" style="max-width:170px;" />
-          <span class="chip chip-teal" id="adminWeekRangeBadge">T2 – CN</span>
+          <span class="chip chip-teal" id="adminWeekRangeBadge">Thứ 2 – Chủ nhật</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">
           <button type="button" class="btn btn-primary btn-sm" id="btnAutoScheduleWeek">Xếp tuần</button>
@@ -197,8 +215,9 @@
           <button type="button" class="btn btn-primary btn-sm" id="btnAutoScheduleHcDyt2">Xếp HC ĐYT 2</button>
           <button type="button" class="btn btn-amber btn-sm" id="btnFillEmptyHcDyt2">Điền trống HC ĐYT 2</button>
           <button type="button" class="btn btn-danger btn-sm" id="btnClearHcDyt2">Xoá HC ĐYT 2</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btnExportJson">Xuất JSON</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btnImportJsonTrigger">Nhập JSON</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnAdminAssignTask">Xếp công tác riêng</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnExportJson">Xuất sao lưu</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnImportJsonTrigger">Nhập sao lưu</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnManageHolidays">Ngày Lễ/Tết</button>
         </div>
         <input type="file" id="inputJsonFile" accept=".json,application/json" class="hidden" />
@@ -232,12 +251,16 @@
           <label class="form-label" style="margin:0;">Người thực hiện đăng ký *</label>
           <span class="chip chip-teal" id="regAccountScopeBadge">Phạm vi</span>
         </div>
-        <input type="text" class="form-control" id="regSubmitterNameInput" placeholder="Gõ họ tên người đăng ký..." />
+        <input type="text" class="form-control" id="regSubmitterNameInput" list="regSubmitterDatalist" placeholder="Gõ họ tên hoặc chọn từ danh sách..." />
+        <datalist id="regSubmitterDatalist"></datalist>
         <div style="font-size:11.5px;color:var(--teal-700);margin-top:4px;" id="regAccountScopeHint"></div>
       </div>
       <div class="form-group">
         <label class="form-label">Nhân sự được đăng ký *</label>
-        <select class="form-control" id="regStaffSelect"></select>
+        <input type="text" class="form-control" id="regStaffInput" list="regStaffDatalist" placeholder="Gõ họ tên hoặc chọn từ danh sách..." />
+        <datalist id="regStaffDatalist"></datalist>
+        <input type="hidden" id="regStaffSelect" />
+        <div style="font-size:11.5px;color:var(--slate-500);margin-top:4px;" id="regStaffScopeHint">Có thể gõ tên để tìm nhanh hoặc chọn trực tiếp từ danh sách cuộn.</div>
       </div>
       <div class="form-group">
         <label class="form-label">Chọn nhiều ngày đăng ký *</label>
@@ -314,7 +337,7 @@
   <!-- TAB 4 -->
   <section id="sheet-4" class="sheet-section hidden">
     <div class="card hidden" id="adminAddStaffCard">
-      <div class="card-title"><span>Thêm Nhân Sự Mới (Admin)</span></div>
+      <div class="card-title"><span>Thêm Nhân Sự Mới (Quản trị)</span></div>
       <div class="form-group"><label class="form-label">Họ và tên *</label><input type="text" class="form-control" id="newStaffName" /></div>
       <div class="row-2">
         <div class="form-group"><label class="form-label">Chức vụ</label><select class="form-control" id="newStaffPosition"><option>Quyền Giám đốc</option><option>Phó Giám đốc</option><option>Trưởng khoa</option><option>Trưởng phòng</option><option>Phó Trưởng khoa</option><option>Phó Trưởng phòng</option><option>Phụ trách điểm</option><option selected>Nhân viên</option></select></div>
@@ -333,7 +356,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>STT</th><th>Họ và tên</th><th>Đơn vị</th><th>Trụ sở</th><th>Chức vụ</th><th>Chức danh</th><th>HĐ</th><th>Chế độ</th><th class="admin-col hidden">Thao tác</th></tr>
+            <tr><th class="sticky-name-col">Họ và tên</th><th>STT</th><th>Đơn vị</th><th>Trụ sở</th><th>Chức vụ</th><th>Chức danh</th><th>HĐ</th><th>Chế độ</th><th class="admin-col hidden">Thao tác</th></tr>
           </thead>
           <tbody id="staffTableBody"></tbody>
         </table>
@@ -348,9 +371,20 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>STT</th><th>Họ và tên</th><th>Đơn vị</th><th>Điểm chính</th><th>ĐYT 2</th><th>HC ĐYT 2</th><th>Tổng trực</th><th>Trực T7/CN</th><th>Công tác</th><th>Nghỉ</th></tr>
+            <tr><th class="sticky-name-col">Họ và tên</th><th>STT</th><th>Đơn vị</th><th>Điểm chính</th><th>ĐYT 2</th><th>HC ĐYT 2</th><th>Tổng trực</th><th>Trực T7/CN</th><th>Công tác</th><th>Nghỉ</th></tr>
           </thead>
           <tbody id="statsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Thống Kê Nhân Sự Có Mặt Tại 2 Trụ Sở Theo Ngày</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="sticky-name-col">Ngày</th><th>Thứ</th><th>Điểm chính (có mặt)</th><th>Điểm Y tế 2 (có mặt)</th><th>Vắng / Nghỉ</th></tr>
+          </thead>
+          <tbody id="presenceTableBody"></tbody>
         </table>
       </div>
     </div>
@@ -366,14 +400,14 @@
       <div id="leadersListContainer" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
     <div class="card admin-col hidden" id="adminPasswordResetBox">
-      <div class="card-title"><span>Yêu Cầu Cấp Lại Mật Khẩu User</span><span class="chip chip-amber" id="pwdResetReqCountBadge">0</span></div>
+      <div class="card-title"><span>Yêu Cầu Cấp Lại Mật Khẩu Tài Khoản</span><span class="chip chip-amber" id="pwdResetReqCountBadge">0</span></div>
       <div id="passwordResetRequestsList"></div>
-      <button type="button" class="btn btn-amber btn-sm" id="btnAdminManagePasswords" style="margin-top:8px;">Cấp lại mật khẩu cho User</button>
+      <button type="button" class="btn btn-amber btn-sm" id="btnAdminManagePasswords" style="margin-top:8px;">Cấp lại mật khẩu cho tài khoản</button>
     </div>
     <div class="card" style="text-align:center;font-size:12.5px;color:var(--slate-600);">
-      <div><b>Email khôi phục hệ thống:</b> ndquynhlam@gmail.com</div>
+      <div><b>Thư điện tử khôi phục hệ thống:</b> ndquynhlam@gmail.com</div>
       <div class="admin-col hidden" style="margin-top:8px;">
-        <button type="button" class="btn btn-secondary btn-sm" id="btnTriggerRecoveryBackup">Sao lưu &amp; gửi khôi phục index.html</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnTriggerRecoveryBackup">Sao lưu &amp; gửi khôi phục trang web</button>
       </div>
     </div>
   </section>
@@ -409,7 +443,7 @@
   const POS_ORDER = {"Quyền Giám đốc":1,"Phó Giám đốc":2,"Trưởng khoa":3,"Trưởng phòng":4,"Phó Trưởng khoa":5,"Phó Trưởng phòng":6,"Phụ trách điểm":7,"Nhân viên":8};
 
   const FIXED_ACCOUNTS = {
-    tythunglong: { username: "tythunglong", label: "Admin – Toàn đơn vị", isAdmin: true, allowedDepts: null, defaultPass: "Tyt@2026" },
+    tythunglong: { username: "tythunglong", label: "Quản trị – Toàn đơn vị", isAdmin: true, allowedDepts: null, defaultPass: "Tyt@2026" },
     phongdanso: { username: "phongdanso", label: "Phòng Dân số", isAdmin: false, allowedDepts: ["Phòng Dân số"], defaultPass: "Danso@2026" },
     khoaduoc: { username: "khoaduoc", label: "Khoa Dược", isAdmin: false, allowedDepts: ["Khoa Dược"], defaultPass: "Duoc@2026" },
     khoakhambenh: { username: "khoakhambenh", label: "Khoa Khám bệnh", isAdmin: false, allowedDepts: ["Khoa Khám bệnh"], defaultPass: "Khambenh@2026" },
@@ -503,6 +537,17 @@
     const tp = String(t.type || "").toLowerCase();
     return tp === "hc đyt 2" || (t.workLocation === "Điểm Y tế 2" && tp.includes("hành chính"));
   }
+  function getHolidayInfo(iso) {
+    return (state.holidays || []).find(h => h.date === iso) || null;
+  }
+  function isHoliday(iso) {
+    return !!getHolidayInfo(iso);
+  }
+  function getStatusLabelVi(st) {
+    if (st === "approved") return "Đã duyệt";
+    if (st === "rejected") return "Từ chối";
+    return "Chờ duyệt";
+  }
 
   function validateStrongPassword(pwd) {
     const s = String(pwd || "");
@@ -524,6 +569,57 @@
     });
   }
 
+  function getAllowedStaffForRegistration() {
+    const acc = getCurrentAccount();
+    const submitterName = String(document.getElementById("regSubmitterNameInput")?.value || "").trim().toLowerCase();
+    const regType = String(document.getElementById("regTypeSelect")?.value || "").trim();
+    const isLienVaccine = submitterName.includes("liên") && regType === "Tiêm ngừa";
+    if (!acc || acc.isAdmin || isLienVaccine) return state.staff;
+    return state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept));
+  }
+
+  function refreshRegDatalists() {
+    const subDl = document.getElementById("regSubmitterDatalist");
+    if (subDl) {
+      subDl.innerHTML = state.staff.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.dept)} • ${escapeHtml(s.title)}</option>`).join("");
+    }
+    const allowed = getAllowedStaffForRegistration();
+    const stDl = document.getElementById("regStaffDatalist");
+    if (stDl) {
+      stDl.innerHTML = allowed.map(s => `<option value="${escapeHtml(s.name)} (${escapeHtml(s.dept)})" data-id="${s.id}"></option>`).join("");
+    }
+    const acc = getCurrentAccount();
+    const submitterName = String(document.getElementById("regSubmitterNameInput")?.value || "").trim().toLowerCase();
+    const regType = String(document.getElementById("regTypeSelect")?.value || "").trim();
+    const isLienVaccine = submitterName.includes("liên") && regType === "Tiêm ngừa";
+    const hint = document.getElementById("regStaffScopeHint");
+    if (hint) {
+      if (isLienVaccine) {
+        hint.textContent = "Chế độ đặc biệt: Điều dưỡng Liên đăng ký lịch Tiêm ngừa được chọn nhân sự toàn đơn vị.";
+      } else if (acc && !acc.isAdmin) {
+        hint.textContent = `Phạm vi: Chỉ được chọn nhân sự thuộc ${acc.label}.`;
+      } else {
+        hint.textContent = "Quyền Quản trị: Được chọn nhân sự toàn đơn vị.";
+      }
+    }
+  }
+
+  function resolveRegStaffIdFromInput() {
+    const inp = document.getElementById("regStaffInput");
+    const hid = document.getElementById("regStaffSelect");
+    const val = String(inp?.value || "").trim();
+    if (!val) { if (hid) hid.value = ""; return ""; }
+    const allowed = getAllowedStaffForRegistration();
+    const exactFmt = allowed.find(s => `${s.name} (${s.dept})`.toLowerCase() === val.toLowerCase());
+    if (exactFmt) { if (hid) hid.value = exactFmt.id; return exactFmt.id; }
+    const exactName = allowed.find(s => s.name.trim().toLowerCase() === val.toLowerCase());
+    if (exactName) { if (hid) hid.value = exactName.id; return exactName.id; }
+    const partial = allowed.find(s => s.name.trim().toLowerCase().includes(val.toLowerCase()));
+    if (partial) { if (hid) hid.value = partial.id; return partial.id; }
+    if (hid) hid.value = "";
+    return "";
+  }
+
   function captureRecoveryIndexHtml() {
     try {
       const src = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
@@ -542,7 +638,7 @@
     a.click();
     URL.revokeObjectURL(url);
 
-    const subject = encodeURIComponent("[QL-LCT Hưng Long] Khôi phục file index.html");
+    const subject = encodeURIComponent("[QL-LCT Hưng Long] Khôi phục trang web index.html");
     const body = encodeURIComponent(
       `Hệ thống phát hiện sự cố/mất dữ liệu: ${reasonText}\n` +
       `Bản sao index.html đã được tải xuống thiết bị. Vui lòng đính kèm file index.html và gửi về ${RECOVERY_ADMIN_EMAIL}.`
@@ -582,7 +678,7 @@
       if (Array.isArray(p.holidays)) state.holidays = p.holidays;
       if (p.cloud) state.cloud = Object.assign({}, state.cloud, p.cloud);
     } catch (_) {
-      sendRecoveryIndexHtmlToEmail("Lỗi đọc dữ liệu localStorage");
+      sendRecoveryIndexHtmlToEmail("Lỗi đọc dữ liệu trình duyệt");
     }
   }
 
@@ -631,21 +727,7 @@
     showModal(`Chi Tiết Lịch Tháng – ${st.name}`, body);
   }
 
-  function evaluateDayWarnings(iso) {
-    const w = [];
-    const e = state.schedule[iso] || {};
-    const prev = state.schedule[addDaysISO(iso, -1)] || {};
-    const prevIds = [prev.main1, prev.main2, prev.dyt2].filter(Boolean);
-    const duty = [e.main1, e.main2, e.dyt2].map(getStaffById).filter(Boolean);
-    if (new Set(duty.map(s => s.id)).size < duty.length) w.push("Trùng người trực trong ngày");
-    duty.forEach(s => {
-      if (s.isAdminOnly) w.push(`${s.name} thuộc chế độ Hành chính`);
-      if (prevIds.includes(s.id)) w.push(`${s.name} vi phạm ra trực liền kề`);
-    });
-    return w;
-  }
-
-  function isStaffUnavailableForHcDyt2(iso, staffId) {
+  function isStaffUnavailableForDuty(iso, staffId) {
     const e = state.schedule[iso] || {};
     const tasks = Array.isArray(e.tasks) ? e.tasks : [];
     const blockedByTask = tasks.some(t => {
@@ -661,6 +743,36 @@
     });
   }
 
+  function evaluateDayWarnings(iso) {
+    const w = [];
+    const e = state.schedule[iso] || {};
+    const prev = state.schedule[addDaysISO(iso, -1)] || {};
+    const prevIds = [prev.main1, prev.main2, prev.dyt2].filter(Boolean);
+    const duty = [e.main1, e.main2, e.dyt2].map(getStaffById).filter(Boolean);
+    if (new Set(duty.map(s => s.id)).size < duty.length) w.push("Trùng người trực trong ngày");
+    duty.forEach(s => {
+      if (s.isAdminOnly) w.push(`${s.name} thuộc chế độ Hành chính`);
+      if (prevIds.includes(s.id)) w.push(`${s.name} vi phạm ra trực liền kề`);
+    });
+
+    const dow = getDayOfWeekInfo(iso);
+    const hol = getHolidayInfo(iso);
+    if (!dow.isWeekend && !hol && !e.ignoreNoDoctorWarn) {
+      const presentDoctors = state.staff.filter(s => {
+        if (s.title !== "Bác sĩ") return false;
+        if (prevIds.includes(s.id)) return false;
+        if (isStaffUnavailableForDuty(iso, s.id)) return false;
+        return true;
+      });
+      const mainDoc = presentDoctors.some(s => s.workLocation === "Điểm chính" || s.workLocation === "Linh động 2 trụ sở" || e.main1 === s.id || e.main2 === s.id);
+      const dyt2Doc = presentDoctors.some(s => s.workLocation === "Điểm Y tế 2" || s.workLocation === "Linh động 2 trụ sở" || e.dyt2 === s.id || (e.tasks || []).some(t => isHcDyt2Task(t) && t.staffId === s.id));
+      if (!mainDoc || !dyt2Doc) {
+        w.push("Thiếu Bác sĩ ngày hành chính ở cả 2 trụ sở");
+      }
+    }
+    return w;
+  }
+
   function autoGenerateHcDyt2ForDates(dates, onlyEmpty) {
     const eligible = state.staff.filter(s => !s.isAdminOnly);
     const docPool = eligible.filter(s => isClinicalLeadTitle(s.title));
@@ -670,7 +782,7 @@
 
     dates.forEach(iso => {
       const dow = getDayOfWeekInfo(iso);
-      if (dow.isWeekend) return;
+      if (dow.isWeekend || isHoliday(iso)) return;
       const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
       cur.tasks = Array.isArray(cur.tasks) ? cur.tasks : [];
       const existingHc = cur.tasks.filter(isHcDyt2Task);
@@ -679,7 +791,7 @@
 
       const dutyIds = new Set([cur.main1, cur.main2, cur.dyt2].filter(Boolean));
       const pick = (pool) => pool
-        .filter(s => !dutyIds.has(s.id) && !isStaffUnavailableForHcDyt2(iso, s.id))
+        .filter(s => !dutyIds.has(s.id) && !isStaffUnavailableForDuty(iso, s.id))
         .sort((a, b) => (hcCount[a.id] || 0) - (hcCount[b.id] || 0))[0];
 
       const doc = pick(docPool) || docPool[0];
@@ -696,26 +808,126 @@
     const eligible = state.staff.filter(s => !s.isAdminOnly);
     const leads = eligible.filter(s => isClinicalLeadTitle(s.title));
     const nurses = eligible.filter(s => isNurseOrMidwifeTitle(s.title));
-    const cnt = {};
-    eligible.forEach(s => { cnt[s.id] = 0; });
+    if (!leads.length && !nurses.length) return;
 
-    dates.forEach((iso, idx) => {
-      const prev = state.schedule[addDaysISO(iso, -1)] || {};
-      const prevSet = new Set([prev.main1, prev.main2, prev.dyt2].filter(Boolean));
+    let leadIdx = 0;
+    let nurseIdx = 0;
+
+    dates.forEach(iso => {
       const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
-      const pick = (pool, used) => {
-        const free = pool.filter(s => !used.has(s.id) && !prevSet.has(s.id) && !isStaffUnavailableForHcDyt2(iso, s.id));
-        const src = free.length ? free : pool.filter(s => !used.has(s.id));
-        src.sort((a, b) => (cnt[a.id] || 0) - (cnt[b.id] || 0) || a.name.localeCompare(b.name, "vi"));
-        return src[(idx) % Math.max(1, src.length)] || src[0];
-      };
-      if (!onlyEmpty || !cur.main1) { const s = pick(leads, new Set()); if (s) { cur.main1 = s.id; cnt[s.id]++; } }
-      if (!onlyEmpty || !cur.main2) { const s = pick(nurses, new Set([cur.main1])); if (s) { cur.main2 = s.id; cnt[s.id]++; } }
-      if (!onlyEmpty || !cur.dyt2) { const s = pick(nurses, new Set([cur.main1, cur.main2])); if (s) { cur.dyt2 = s.id; cnt[s.id]++; } }
+      if (!onlyEmpty || !cur.main1) {
+        if (leads.length) {
+          cur.main1 = leads[leadIdx % leads.length].id;
+          leadIdx = (leadIdx + 1) % leads.length;
+        }
+      }
+      if (!onlyEmpty || !cur.main2) {
+        if (nurses.length) {
+          cur.main2 = nurses[nurseIdx % nurses.length].id;
+          nurseIdx = (nurseIdx + 1) % nurses.length;
+        }
+      }
+      if (!onlyEmpty || !cur.dyt2) {
+        if (nurses.length) {
+          cur.dyt2 = nurses[nurseIdx % nurses.length].id;
+          nurseIdx = (nurseIdx + 1) % nurses.length;
+        }
+      }
       state.schedule[iso] = cur;
     });
   }
 
+  function updateWeekRangeBadge() {
+    const badge = document.getElementById("adminWeekRangeBadge");
+    if (!badge) return;
+    const anchor = document.getElementById("adminWeekAnchorInput")?.value || `${state.selectedMonth}-01`;
+    const dow = getDayOfWeekInfo(anchor).dow;
+    const mon = addDaysISO(anchor, dow === 0 ? -6 : 1 - dow);
+    const sun = addDaysISO(mon, 6);
+    badge.textContent = `Thứ 2 (${formatVNDate(mon)}) – Chủ nhật (${formatVNDate(sun)})`;
+  }
+
+  function getSelectedWeekDates() {
+    const anchor = document.getElementById("adminWeekAnchorInput").value || `${state.selectedMonth}-01`;
+    const dow = getDayOfWeekInfo(anchor).dow;
+    const mon = addDaysISO(anchor, dow === 0 ? -6 : 1 - dow);
+    return Array.from({ length: 7 }, (_, i) => addDaysISO(mon, i));
+  }
+
+  function openEditStaffModal(staffId) {
+    const st = getStaffById(staffId);
+    if (!st) return;
+    showModal(`Chỉnh Sửa Nhân Sự – ${st.name}`, `
+      <div class="form-group"><label class="form-label">Họ và tên *</label><input type="text" class="form-control" id="edStaffName" value="${escapeHtml(st.name)}" /></div>
+      <div class="row-2">
+        <div class="form-group"><label class="form-label">Chức vụ</label><select class="form-control" id="edStaffPosition">${["Quyền Giám đốc","Phó Giám đốc","Trưởng khoa","Trưởng phòng","Phó Trưởng khoa","Phó Trưởng phòng","Phụ trách điểm","Nhân viên"].map(x => `<option ${st.position===x?"selected":""}>${x}</option>`).join("")}</select></div>
+        <div class="form-group"><label class="form-label">Chức danh</label><select class="form-control" id="edStaffTitle">${["Bác sĩ","Y sĩ","Điều dưỡng","Hộ sinh","Dược sĩ","Chuyên môn khác"].map(x => `<option ${st.title===x?"selected":""}>${x}</option>`).join("")}</select></div>
+      </div>
+      <div class="row-2">
+        <div class="form-group"><label class="form-label">Đơn vị công tác</label><select class="form-control" id="edStaffDept">${DEPT_ORDER.map(x => `<option ${st.dept===x?"selected":""}>${x}</option>`).join("")}</select></div>
+        <div class="form-group"><label class="form-label">Trụ sở làm việc</label><select class="form-control" id="edStaffWorkLoc">${["Điểm chính","Điểm Y tế 2","Linh động 2 trụ sở"].map(x => `<option ${st.workLocation===x?"selected":""}>${x}</option>`).join("")}</select></div>
+      </div>
+      <div class="form-group"><label class="form-label">Loại hợp đồng</label><select class="form-control" id="edStaffContract">${["Viên chức","HĐ NQ73"].map(x => `<option ${st.contract===x?"selected":""}>${x}</option>`).join("")}</select></div>
+      <div class="form-group"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="edStaffAdminOnly" ${st.isAdminOnly?"checked":""} /> Chế độ Hành chính (không trực)</label></div>
+      <button type="button" class="btn btn-primary btn-block" id="btnSaveEditStaff">Lưu thay đổi</button>
+    `);
+    document.getElementById("btnSaveEditStaff").onclick = () => {
+      const name = document.getElementById("edStaffName").value.trim();
+      if (!name) return;
+      st.name = name;
+      st.position = document.getElementById("edStaffPosition").value;
+      st.title = document.getElementById("edStaffTitle").value;
+      st.dept = document.getElementById("edStaffDept").value;
+      st.workLocation = document.getElementById("edStaffWorkLoc").value;
+      st.contract = document.getElementById("edStaffContract").value;
+      st.isAdminOnly = document.getElementById("edStaffAdminOnly").checked;
+      state.staff = normalizeStaffList(state.staff);
+      lastHighlightedStaffId = st.id;
+      saveState();
+      closeModal();
+      renderAll();
+    };
+  }
+
+  function openAdminAssignTaskModal() {
+    if (!state.isAdmin) return;
+    showModal("Xếp Lịch Công Tác Riêng (1 người hoặc Nhóm)", `
+      <div class="form-group"><label class="form-label">Chọn nhân sự (có thể chọn nhiều) *</label>
+        <div class="staff-check-list" id="assignStaffList">
+          ${state.staff.map(s => `<label class="staff-check-item"><input type="checkbox" class="assign-staff-chk" value="${s.id}" /> <b>${escapeHtml(s.name)}</b> <span style="color:#64748b;">(${escapeHtml(s.dept)})</span></label>`).join("")}
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="form-group"><label class="form-label">Ngày công tác *</label><input type="date" class="form-control" id="assignDateInput" value="${getTodayISO()}" /></div>
+        <div class="form-group"><label class="form-label">Buổi *</label><select class="form-control" id="assignSession"><option>Cả ngày</option><option>Buổi Sáng</option><option>Buổi Chiều</option></select></div>
+      </div>
+      <div class="row-2">
+        <div class="form-group"><label class="form-label">Nội dung *</label><select class="form-control" id="assignType"><option>Họp</option><option>Tập huấn</option><option>Học</option><option>Tiêm ngừa</option><option>Công tác ngoài</option><option>Nghỉ phép</option><option>Nghỉ bù</option><option>Khác</option></select></div>
+        <div class="form-group"><label class="form-label">Trụ sở</label><select class="form-control" id="assignLoc"><option>Điểm chính</option><option>Điểm Y tế 2</option><option>Không có mặt tại đơn vị</option></select></div>
+      </div>
+      <div class="form-group"><label class="form-label">Ghi chú</label><input type="text" class="form-control" id="assignNote" placeholder="Chi tiết nội dung công tác..." /></div>
+      <button type="button" class="btn btn-primary btn-block" id="btnConfirmAssignTask">Xếp lịch công tác</button>
+    `);
+    document.getElementById("btnConfirmAssignTask").onclick = () => {
+      const ids = Array.from(document.querySelectorAll(".assign-staff-chk:checked")).map(c => c.value);
+      const iso = document.getElementById("assignDateInput").value;
+      if (!ids.length || !iso) return showModal("Thiếu thông tin", "<p>Vui lòng chọn ít nhất 1 nhân sự và ngày công tác.</p>");
+      const session = document.getElementById("assignSession").value;
+      const type = document.getElementById("assignType").value;
+      const workLocation = document.getElementById("assignLoc").value;
+      const note = document.getElementById("assignNote").value.trim();
+      const cur = state.schedule[iso] || { main1:"", main2:"", dyt2:"", tasks:[] };
+      cur.tasks = Array.isArray(cur.tasks) ? cur.tasks : [];
+      ids.forEach((sid, idx) => {
+        cur.tasks.push({ id: `adm_${Date.now()}_${idx}`, staffId: sid, session, type, workLocation, note });
+      });
+      state.schedule[iso] = cur;
+      saveState();
+      closeModal();
+      renderAll();
+      showModal("Đã xếp lịch công tác", `<p>Đã thêm lịch công tác ngày <b>${formatVNDate(iso)}</b> cho <b>${ids.length}</b> nhân sự.</p>`);
+    };
+  }
 
   function updateBulkRegSelectedCount() {
     const cnt = document.querySelectorAll(".bulk-reg-chk:checked").length;
@@ -740,25 +952,12 @@
       const confirmPwd = document.getElementById("confirmPwdInput").value;
       const errEl = document.getElementById("changePwdErr");
       const storedPwd = state.accountPasswords[acc.username] || acc.defaultPass;
-      if (curPwd !== storedPwd) {
-        errEl.textContent = "Mật khẩu hiện tại không đúng.";
-        errEl.classList.remove("hidden");
-        return;
-      }
-      if (newPwd !== confirmPwd) {
-        errEl.textContent = "Mật khẩu nhập lại không khớp.";
-        errEl.classList.remove("hidden");
-        return;
-      }
+      if (curPwd !== storedPwd) { errEl.textContent = "Mật khẩu hiện tại không đúng."; errEl.classList.remove("hidden"); return; }
+      if (newPwd !== confirmPwd) { errEl.textContent = "Mật khẩu nhập lại không khớp."; errEl.classList.remove("hidden"); return; }
       const chk = validateStrongPassword(newPwd);
-      if (!chk.ok) {
-        errEl.textContent = chk.msg;
-        errEl.classList.remove("hidden");
-        return;
-      }
+      if (!chk.ok) { errEl.textContent = chk.msg; errEl.classList.remove("hidden"); return; }
       state.accountPasswords[acc.username] = newPwd;
-      saveState();
-      closeModal();
+      saveState(); closeModal();
       showModal("Thành công", "<p>Đã cập nhật mật khẩu tài khoản thành công.</p>");
     };
   }
@@ -766,7 +965,7 @@
   function openAdminManagePasswordsModal() {
     if (!state.isAdmin) return;
     const users = Object.keys(FIXED_ACCOUNTS);
-    showModal("Cấp Lại Mật Khẩu Cho User", `
+    showModal("Cấp Lại Mật Khẩu Cho Tài Khoản", `
       <div class="form-group"><label class="form-label">Chọn tài khoản</label><select class="form-control" id="admTargetUser">${users.map(u => `<option value="${u}">${escapeHtml(u)} – ${escapeHtml(FIXED_ACCOUNTS[u].label)}</option>`).join("")}</select></div>
       <div class="form-group"><label class="form-label">Mật khẩu mới *</label><input type="text" class="form-control" id="admNewPwd" placeholder="VD: Phongbenh@2026" /></div>
       <div id="admPwdErr" class="hidden banner err"></div>
@@ -777,46 +976,45 @@
       const pwd = document.getElementById("admNewPwd").value.trim();
       const errEl = document.getElementById("admPwdErr");
       const chk = validateStrongPassword(pwd);
-      if (!chk.ok) {
-        errEl.textContent = chk.msg;
-        errEl.classList.remove("hidden");
-        return;
-      }
+      if (!chk.ok) { errEl.textContent = chk.msg; errEl.classList.remove("hidden"); return; }
       state.accountPasswords[target] = pwd;
       state.passwordResetRequests.forEach(r => { if (r.username === target && r.status === "pending") r.status = "resolved"; });
-      saveState();
-      closeModal();
-      renderAll();
+      saveState(); closeModal(); renderAll();
       showModal("Đã cấp lại", `<p>Đã cập nhật mật khẩu cho tài khoản <b>${escapeHtml(target)}</b>.</p>`);
     };
   }
 
-  function exportScheduleExcel() {
+  function exportScheduleExcel(mode = "month") {
     if (typeof XLSX === "undefined") {
-      return showModal("Thiếu thư viện", "<p>Không tải được thư viện xuất Excel (xlsx-js-style).</p>");
+      return showModal("Thiếu thư viện", "<p>Không tải được thư viện xuất bảng tính.</p>");
     }
-    const dates = getMonthDates(state.selectedMonth);
+    const acc = getCurrentAccount();
+    const dates = mode === "week" ? getSelectedWeekDates() : getMonthDates(state.selectedMonth);
+    const scopedStaff = acc && !acc.isAdmin ? state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept)) : state.staff;
+    const scopedIds = new Set(scopedStaff.map(s => s.id));
+
     const lctRows = [["Ngày","Thứ","Trực Điểm Chính (24/24)","Trực ĐYT 2 (24/24)","HC ĐYT 2","Ra trực","Lịch Công Tác","Cảnh báo"]];
     dates.forEach(iso => {
       const e = state.schedule[iso] || {};
       const prev = state.schedule[addDaysISO(iso, -1)] || {};
-      const mainNames = [e.main1, e.main2].map(id => getStaffById(id)?.name).filter(Boolean).join(", ");
-      const dyt2Name = getStaffById(e.dyt2)?.name || "";
-      const hcNames = (e.tasks || []).filter(isHcDyt2Task).map(t => getStaffById(t.staffId)?.name).filter(Boolean).join(", ");
-      const offNames = [prev.main1, prev.main2, prev.dyt2].map(id => getStaffById(id)?.name).filter(Boolean).join(", ");
-      const taskText = (e.tasks || []).map(t => `${getStaffById(t.staffId)?.name || ""} (${t.session}: ${t.type})`).join("; ");
+      const mainNames = [e.main1, e.main2].filter(id => acc?.isAdmin || scopedIds.has(id)).map(id => getStaffById(id)?.name).filter(Boolean).join(", ");
+      const dyt2Name = (acc?.isAdmin || scopedIds.has(e.dyt2)) ? (getStaffById(e.dyt2)?.name || "") : "";
+      const hcNames = (e.tasks || []).filter(t => isHcDyt2Task(t) && (acc?.isAdmin || scopedIds.has(t.staffId))).map(t => getStaffById(t.staffId)?.name).filter(Boolean).join(", ");
+      const offNames = [prev.main1, prev.main2, prev.dyt2].filter(id => acc?.isAdmin || scopedIds.has(id)).map(id => getStaffById(id)?.name).filter(Boolean).join(", ");
+      const taskText = (e.tasks || []).filter(t => acc?.isAdmin || scopedIds.has(t.staffId)).map(t => `${getStaffById(t.staffId)?.name || ""} (${t.session}: ${t.type})`).join("; ");
       const warns = evaluateDayWarnings(iso).join("; ");
       lctRows.push([formatVNDate(iso), getDayOfWeekInfo(iso).label, mainNames, dyt2Name, hcNames, offNames, taskText, warns]);
     });
-    const staffRows = [["ID","Họ và tên","Chức vụ","Chức danh","Đơn vị","Trụ sở","Hợp đồng","Chế độ Hành chính"]];
-    state.staff.forEach(s => staffRows.push([s.id, s.name, s.position, s.title, s.dept, s.workLocation, s.contract, s.isAdminOnly ? "Có" : "Không"]));
+    const staffRows = [["Mã","Họ và tên","Chức vụ","Chức danh","Đơn vị","Trụ sở","Hợp đồng","Chế độ Hành chính"]];
+    scopedStaff.forEach(s => staffRows.push([s.id, s.name, s.position, s.title, s.dept, s.workLocation, s.contract, s.isAdminOnly ? "Có" : "Không"]));
 
     const wb = XLSX.utils.book_new();
     const wsLct = XLSX.utils.aoa_to_sheet(lctRows);
     const wsStaff = XLSX.utils.aoa_to_sheet(staffRows);
-    XLSX.utils.book_append_sheet(wb, wsLct, "LCT_Va_import_excel");
+    XLSX.utils.book_append_sheet(wb, wsLct, "Lich_Cong_Tac");
     XLSX.utils.book_append_sheet(wb, wsStaff, "DS_Nhan_Su");
-    XLSX.writeFile(wb, `Lich_Truc_Cong_Tac_${state.selectedMonth}.xlsx`);
+    const suffix = mode === "week" ? `Tuan_${dates[0]}` : state.selectedMonth;
+    XLSX.writeFile(wb, `Lich_Truc_Cong_Tac_${suffix}.xlsx`);
   }
 
   function findStaffIdByName(name) {
@@ -838,37 +1036,39 @@
 
   function importScheduleExcelFile(file) {
     if (!file || typeof XLSX === "undefined") return;
+    const acc = getCurrentAccount();
+    const scopedIds = new Set((acc && !acc.isAdmin ? state.staff.filter(s => (acc.allowedDepts || []).includes(s.dept)) : state.staff).map(s => s.id));
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
         const data = new Uint8Array(ev.target.result);
         const wb = XLSX.read(data, { type: "array" });
-        const sheetName = wb.Sheets["LCT_Va_import_excel"] ? "LCT_Va_import_excel" : wb.SheetNames[0];
+        const sheetName = wb.Sheets["Lich_Cong_Tac"] ? "Lich_Cong_Tac" : (wb.Sheets["LCT_Va_import_excel"] ? "LCT_Va_import_excel" : wb.SheetNames[0]);
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
         let importedDays = 0;
         rows.slice(1).forEach(r => {
           if (!r || !r[0]) return;
           const iso = parseVNDateToISO(r[0]);
           if (!iso) return;
-          const namesMain = String(r[2] || "").split(",").map(x => findStaffIdByName(x)).filter(Boolean);
+          const namesMain = String(r[2] || "").split(",").map(x => findStaffIdByName(x)).filter(id => id && (acc?.isAdmin || scopedIds.has(id)));
           const dyt2Id = findStaffIdByName(r[3] || "");
           const cur = state.schedule[iso] || { main1: "", main2: "", dyt2: "", tasks: [] };
           if (namesMain[0]) cur.main1 = namesMain[0];
           if (namesMain[1]) cur.main2 = namesMain[1];
-          if (dyt2Id) cur.dyt2 = dyt2Id;
-          const hcIds = String(r[4] || "").split(",").map(x => findStaffIdByName(x)).filter(Boolean);
+          if (dyt2Id && (acc?.isAdmin || scopedIds.has(dyt2Id))) cur.dyt2 = dyt2Id;
+          const hcIds = String(r[4] || "").split(",").map(x => findStaffIdByName(x)).filter(id => id && (acc?.isAdmin || scopedIds.has(id)));
           if (hcIds.length) {
             cur.tasks = (cur.tasks || []).filter(t => !isHcDyt2Task(t));
-            hcIds.forEach(sid => cur.tasks.push({ id: `hc_${iso}_${sid}`, staffId: sid, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Nhập Excel" }));
+            hcIds.forEach(sid => cur.tasks.push({ id: `hc_${iso}_${sid}`, staffId: sid, session: "Cả ngày", type: "HC ĐYT 2", workLocation: "Điểm Y tế 2", note: "Nhập bảng tính" }));
           }
           state.schedule[iso] = cur;
           importedDays++;
         });
         saveState();
         renderAll();
-        showModal("Nhập Excel thành công", `<p>Đã cập nhật dữ liệu cho <b>${importedDays}</b> ngày từ sheet <b>${escapeHtml(sheetName)}</b>.</p>`);
+        showModal("Nhập bảng tính thành công", `<p>Đã cập nhật dữ liệu cho <b>${importedDays}</b> ngày từ trang <b>${escapeHtml(sheetName)}</b>.</p>`);
       } catch (err) {
-        showModal("Lỗi nhập Excel", `<p>${escapeHtml(err.message || "Không thể đọc file Excel.")}</p>`);
+        showModal("Lỗi nhập bảng tính", `<p>${escapeHtml(err.message || "Không thể đọc tệp bảng tính.")}</p>`);
       }
     };
     reader.readAsArrayBuffer(file);
@@ -888,7 +1088,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `QL_LCT_HungLong_${state.selectedMonth}.json`;
+    a.download = `Sao_Luu_QL_LCT_${state.selectedMonth}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -910,9 +1110,9 @@
         }
         saveState();
         renderAll();
-        showModal("Nhập JSON thành công", "<p>Đã khôi phục dữ liệu lịch trực và danh sách từ file JSON.</p>");
+        showModal("Nhập sao lưu thành công", "<p>Đã khôi phục dữ liệu lịch trực và danh sách từ tệp sao lưu.</p>");
       } catch (err) {
-        showModal("Lỗi nhập JSON", `<p>${escapeHtml(err.message || "File JSON không hợp lệ.")}</p>`);
+        showModal("Lỗi nhập sao lưu", `<p>${escapeHtml(err.message || "Tệp sao lưu không hợp lệ.")}</p>`);
       }
     };
     reader.readAsText(file, "utf-8");
@@ -1003,6 +1203,11 @@
     });
   }
 
+  function fmtStatCell(val, cls) {
+    if (!val || val === 0) return `<td class="num-cell num-zero">0</td>`;
+    return `<td class="num-cell ${cls}">${val}</td>`;
+  }
+
   function renderAll() {
     const acc = getCurrentAccount();
     state.isAdmin = !!(acc && acc.isAdmin);
@@ -1012,7 +1217,7 @@
       document.getElementById("barUserName").textContent = acc.username;
       document.getElementById("barDeptLabel").textContent = acc.label;
       document.getElementById("regAccountScopeBadge").textContent = acc.isAdmin ? "Toàn đơn vị" : acc.label;
-      document.getElementById("regAccountScopeHint").textContent = acc.isAdmin ? "Quyền Admin." : `Chỉ đăng ký cho ${acc.label}.`;
+      document.getElementById("regAccountScopeHint").textContent = acc.isAdmin ? "Quyền Quản trị." : `Chỉ đăng ký cho ${acc.label}.`;
     }
     document.querySelectorAll(".admin-col").forEach(el => el.classList.toggle("hidden", !state.isAdmin));
     document.getElementById("adminScheduleTools").classList.toggle("hidden", !state.isAdmin);
@@ -1022,35 +1227,68 @@
     filterSel.innerHTML = `<option value="ALL">Tất cả nhân sự (${state.staff.length})</option>` + state.staff.map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.dept)})</option>`).join("");
     filterSel.value = state.filterStaffId;
 
-    const allowedStaff = acc && !acc.isAdmin ? state.staff.filter(s => acc.allowedDepts.includes(s.dept)) : state.staff;
-    document.getElementById("regStaffSelect").innerHTML = allowedStaff.map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.dept)})</option>`).join("");
+    refreshRegDatalists();
+    updateWeekRangeBadge();
 
     const dates = getMonthDates(state.selectedMonth);
     let warnTotal = 0, dayDone = 0;
     let schedHtml = "";
+    let presenceHtml = "";
     dates.forEach(iso => {
       const e = state.schedule[iso] || {};
       const prev = state.schedule[addDaysISO(iso, -1)] || {};
       const warns = evaluateDayWarnings(iso);
+      const hol = getHolidayInfo(iso);
       warnTotal += warns.length;
       if (e.main1 || e.main2 || e.dyt2) dayDone++;
-      if (state.onlyWarnings && !warns.length) return;
-      const dutyIds = [e.main1, e.main2, e.dyt2].filter(Boolean);
-      const taskIds = (e.tasks || []).map(t => t.staffId);
-      if (state.filterStaffId !== "ALL" && !dutyIds.includes(state.filterStaffId) && !taskIds.includes(state.filterStaffId)) return;
-      const hc = (e.tasks || []).filter(isHcDyt2Task).map(t => getStaffById(t.staffId)?.name).filter(Boolean);
-      const off = [prev.main1, prev.main2, prev.dyt2].map(id => getStaffById(id)?.name).filter(Boolean);
-      schedHtml += `<tr class="${warns.length ? "warn-row" : (getDayOfWeekInfo(iso).isWeekend ? "weekend-row" : "")}">
-        <td class="sticky-col"><b>${formatVNDate(iso)}</b><br><small>${getDayOfWeekInfo(iso).label}</small></td>
-        <td>${[e.main1,e.main2].map(id => getStaffById(id)?.name).filter(Boolean).map(n => `<span class="chip chip-teal">${escapeHtml(n)}</span>`).join("") || "—"}</td>
-        <td>${getStaffById(e.dyt2)?.name ? `<span class="chip chip-sky">${escapeHtml(getStaffById(e.dyt2).name)}</span>` : "—"}</td>
-        <td>${hc.map(n => `<span class="chip chip-hc-dyt2">${escapeHtml(n)}</span>`).join("") || "—"}</td>
-        <td>${off.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("") || "—"}</td>
-        <td>${(e.tasks || []).map(t => `<div><span class="chip chip-amber">${escapeHtml(getStaffById(t.staffId)?.name || "")}</span> ${escapeHtml(t.session)}: ${escapeHtml(t.type)}</div>`).join("") || "—"}</td>
-        <td>${warns.length ? warns.map(w => `<span class="chip chip-rose">${escapeHtml(w)}</span>`).join("") : `<span class="chip chip-emerald">Đạt</span>`}</td>
+      if (!state.onlyWarnings || warns.length) {
+        const dutyIds = [e.main1, e.main2, e.dyt2].filter(Boolean);
+        const taskIds = (e.tasks || []).map(t => t.staffId);
+        if (state.filterStaffId === "ALL" || dutyIds.includes(state.filterStaffId) || taskIds.includes(state.filterStaffId)) {
+          const hc = (e.tasks || []).filter(isHcDyt2Task).map(t => getStaffById(t.staffId)?.name).filter(Boolean);
+          const off = [prev.main1, prev.main2, prev.dyt2].map(id => getStaffById(id)?.name).filter(Boolean);
+          const rowCls = warns.length ? "warn-row" : (hol ? "holiday-row" : (getDayOfWeekInfo(iso).isWeekend ? "weekend-row" : ""));
+          schedHtml += `<tr class="${rowCls}">
+            <td class="sticky-col"><b>${formatVNDate(iso)}</b><br><small>${getDayOfWeekInfo(iso).label}</small>${hol ? `<br><span class="chip chip-amber">${escapeHtml(hol.name)}</span>` : ""}</td>
+            <td>${[e.main1,e.main2].map(id => getStaffById(id)?.name).filter(Boolean).map(n => `<span class="chip chip-teal">${escapeHtml(n)}</span>`).join("") || "—"}</td>
+            <td>${getStaffById(e.dyt2)?.name ? `<span class="chip chip-sky">${escapeHtml(getStaffById(e.dyt2).name)}</span>` : "—"}</td>
+            <td>${hol ? `<span class="chip chip-amber">Nghỉ lễ</span>` : (hc.map(n => `<span class="chip chip-hc-dyt2">${escapeHtml(n)}</span>`).join("") || "—")}</td>
+            <td>${off.map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("") || "—"}</td>
+            <td>${(e.tasks || []).map(t => `<div><span class="chip chip-amber">${escapeHtml(getStaffById(t.staffId)?.name || "")}</span> ${escapeHtml(t.session)}: ${escapeHtml(t.type)}</div>`).join("") || "—"}</td>
+            <td>${warns.length ? warns.map(w => `<span class="chip chip-rose">${escapeHtml(w)}</span>`).join("") : `<span class="chip chip-emerald">Đạt</span>`}</td>
+          </tr>`;
+        }
+      }
+
+      const prevIds = new Set([prev.main1, prev.main2, prev.dyt2].filter(Boolean));
+      const absentNames = [];
+      const mainPresent = [];
+      const dyt2Present = [];
+      const isOffDay = getDayOfWeekInfo(iso).isWeekend || !!hol;
+      state.staff.forEach(s => {
+        const isDutyMain = e.main1 === s.id || e.main2 === s.id;
+        const isDutyDyt2 = e.dyt2 === s.id;
+        const isHc = (e.tasks || []).some(t => isHcDyt2Task(t) && t.staffId === s.id);
+        const isLeave = isStaffUnavailableForDuty(iso, s.id);
+        if (isDutyMain) mainPresent.push(s.name + " (Trực)");
+        else if (isDutyDyt2) dyt2Present.push(s.name + " (Trực)");
+        else if (isLeave) absentNames.push(s.name);
+        else if (prevIds.has(s.id)) absentNames.push(s.name + " (Ra trực)");
+        else if (!isOffDay) {
+          if (isHc || s.workLocation === "Điểm Y tế 2") dyt2Present.push(s.name);
+          else mainPresent.push(s.name);
+        }
+      });
+      presenceHtml += `<tr class="${hol ? "holiday-row" : (getDayOfWeekInfo(iso).isWeekend ? "weekend-row" : "")}">
+        <td class="sticky-name-col"><b>${formatVNDate(iso)}</b>${hol ? `<br><span class="chip chip-amber">${escapeHtml(hol.name)}</span>` : ""}</td>
+        <td>${getDayOfWeekInfo(iso).label}</td>
+        <td><span class="chip chip-teal">${mainPresent.length} người</span> ${mainPresent.slice(0,5).map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("")}${mainPresent.length > 5 ? ` <small>+${mainPresent.length - 5}</small>` : ""}</td>
+        <td><span class="chip chip-sky">${dyt2Present.length} người</span> ${dyt2Present.slice(0,5).map(n => `<span class="chip chip-slate">${escapeHtml(n)}</span>`).join("")}${dyt2Present.length > 5 ? ` <small>+${dyt2Present.length - 5}</small>` : ""}</td>
+        <td>${absentNames.length ? absentNames.map(n => `<span class="chip chip-rose">${escapeHtml(n)}</span>`).join("") : "—"}</td>
       </tr>`;
     });
     document.getElementById("scheduleBody").innerHTML = schedHtml;
+    document.getElementById("presenceTableBody").innerHTML = presenceHtml;
 
     const pending = state.registrations.filter(r => r.status === "pending").length;
     document.getElementById("statStaff").innerHTML = `${state.staff.filter(s => !s.isAdminOnly).length} <span>/ ${state.staff.length}</span>`;
@@ -1064,14 +1302,24 @@
     let staffHtml = "", curDept = "";
     state.staff.forEach((s, i) => {
       if (s.dept !== curDept) { curDept = s.dept; staffHtml += `<tr class="dept-header-row"><td colspan="${state.isAdmin ? 9 : 8}">${escapeHtml(curDept)}</td></tr>`; }
+      const titleCls = s.title === "Bác sĩ" ? "chip-rose" : (s.title === "Y sĩ" ? "chip-amber" : (s.title === "Điều dưỡng" ? "chip-teal" : (s.title === "Hộ sinh" ? "chip-violet" : "chip-slate")));
+      const modeCls = s.isAdminOnly ? "chip-slate" : "chip-emerald";
       staffHtml += `<tr class="${s.id === lastHighlightedStaffId ? "highlight-added" : ""}" data-staff-id="${s.id}">
-        <td>${i + 1}</td><td><b>${escapeHtml(s.name)}</b></td><td>${escapeHtml(s.dept)}</td><td>${escapeHtml(s.workLocation)}</td>
-        <td>${escapeHtml(s.position)}</td><td>${escapeHtml(s.title)}</td><td>${escapeHtml(s.contract)}</td>
-        <td>${s.isAdminOnly ? "Hành chính" : "Tham gia trực"}</td>
-        ${state.isAdmin ? `<td><button type="button" class="btn btn-danger btn-sm" data-del-staff="${s.id}">Xoá</button></td>` : ""}
+        <td class="sticky-name-col"><b>${escapeHtml(s.name)}</b></td>
+        <td>${i + 1}</td>
+        <td><span class="chip chip-sky">${escapeHtml(s.dept)}</span></td>
+        <td><span class="chip ${s.workLocation === "Điểm Y tế 2" ? "chip-hc-dyt2" : "chip-teal"}">${escapeHtml(s.workLocation)}</span></td>
+        <td>${escapeHtml(s.position)}</td>
+        <td><span class="chip ${titleCls}">${escapeHtml(s.title)}</span></td>
+        <td><span class="chip chip-slate">${escapeHtml(s.contract)}</span></td>
+        <td><span class="chip ${modeCls}">${s.isAdminOnly ? "Hành chính" : "Tham gia trực"}</span></td>
+        ${state.isAdmin ? `<td style="white-space:nowrap;"><button type="button" class="btn btn-amber btn-sm" data-edit-staff="${s.id}">Sửa</button> <button type="button" class="btn btn-danger btn-sm" data-del-staff="${s.id}">Xoá</button></td>` : ""}
       </tr>`;
     });
     document.getElementById("staffTableBody").innerHTML = staffHtml;
+    document.querySelectorAll("[data-edit-staff]").forEach(btn => {
+      btn.onclick = () => openEditStaffModal(btn.getAttribute("data-edit-staff"));
+    });
     document.querySelectorAll("[data-del-staff]").forEach(btn => {
       btn.onclick = () => {
         state.staff = state.staff.filter(x => x.id !== btn.getAttribute("data-del-staff"));
@@ -1084,7 +1332,7 @@
           [...state.registrations].sort((a,b) => b.createdAt - a.createdAt).map((r, i) => `<tr>
             <td>${state.isAdmin && r.status === "pending" ? `<input type="checkbox" class="bulk-reg-chk" value="${r.id}"/> ` : ""}${i+1}</td>
             <td><b>${escapeHtml(getStaffById(r.staffId)?.name || "")}</b></td><td>${formatVNDate(r.date)}</td><td>${escapeHtml(r.session)}</td>
-            <td>${escapeHtml(r.type)}</td><td><span class="chip ${r.status === "approved" ? "chip-emerald" : (r.status === "rejected" ? "chip-rose" : "chip-amber")}">${r.status}</span></td>
+            <td>${escapeHtml(r.type)}</td><td><span class="chip ${r.status === "approved" ? "chip-emerald" : (r.status === "rejected" ? "chip-rose" : "chip-amber")}">${getStatusLabelVi(r.status)}</span></td>
             ${state.isAdmin ? `<td>${r.status === "pending" ? `<button type="button" class="btn btn-primary btn-sm" data-app="${r.id}">Duyệt</button> <button type="button" class="btn btn-secondary btn-sm" data-rej="${r.id}">Từ chối</button>` : ""}</td>` : ""}
           </tr>`).join("")
         }</tbody></table></div>`
@@ -1143,7 +1391,18 @@
           else work++;
         });
       });
-      return `<tr><td>${i+1}</td><td><b>${escapeHtml(s.name)}</b></td><td>${escapeHtml(s.dept)}</td><td>${m}</td><td>${d2}</td><td>${hc}</td><td>${m+d2}</td><td>${wk}</td><td>${work}</td><td>${leave}</td></tr>`;
+      return `<tr>
+        <td class="sticky-name-col"><b>${escapeHtml(s.name)}</b></td>
+        <td>${i+1}</td>
+        <td><span class="chip chip-sky">${escapeHtml(s.dept)}</span></td>
+        ${fmtStatCell(m, "num-main")}
+        ${fmtStatCell(d2, "num-dyt2")}
+        ${fmtStatCell(hc, "num-hc")}
+        ${fmtStatCell(m+d2, "num-total")}
+        ${fmtStatCell(wk, "num-wk")}
+        ${fmtStatCell(work, "num-work")}
+        ${fmtStatCell(leave, "num-leave")}
+      </tr>`;
     }).join("");
 
     renderInlineMultiCalendar();
@@ -1194,7 +1453,7 @@
       showModal("Yêu Cầu Cấp Lại Mật Khẩu", `
         <div class="form-group"><label class="form-label">Tài khoản</label><select class="form-control" id="fpUser">${Object.keys(FIXED_ACCOUNTS).map(k => `<option value="${k}">${k}</option>`).join("")}</select></div>
         <div class="form-group"><label class="form-label">Họ tên người yêu cầu</label><input class="form-control" id="fpName"/></div>
-        <button type="button" class="btn btn-primary btn-block" id="btnSendFp">Gửi về Admin</button>
+        <button type="button" class="btn btn-primary btn-block" id="btnSendFp">Gửi về Quản trị</button>
       `);
       document.getElementById("btnSendFp").onclick = () => {
         state.passwordResetRequests.unshift({ id:"pwr_"+Date.now(), username:document.getElementById("fpUser").value, requestedBy:document.getElementById("fpName").value.trim()||"Nhân sự", status:"pending", createdAt:Date.now() });
@@ -1203,6 +1462,7 @@
     };
 
     document.getElementById("monthPicker").onchange = e => { state.selectedMonth = e.target.value || getTodayISO().slice(0,7); saveState(); renderAll(); };
+    document.getElementById("adminWeekAnchorInput").onchange = () => updateWeekRangeBadge();
     document.getElementById("filterStaffSelect").onchange = e => { state.filterStaffId = e.target.value; renderAll(); };
     document.getElementById("btnViewStaffMonthDetail").onclick = () => {
       if (state.filterStaffId === "ALL") return showModal("Chọn nhân sự", "<p>Hãy chọn 1 nhân sự cụ thể để xem chi tiết lịch tháng.</p>");
@@ -1210,15 +1470,13 @@
     };
     document.getElementById("chkOnlyWarnings").onchange = e => { state.onlyWarnings = e.target.checked; renderAll(); };
 
-    const getWeek = () => {
-      const anchor = document.getElementById("adminWeekAnchorInput").value || `${state.selectedMonth}-01`;
-      const dow = getDayOfWeekInfo(anchor).dow;
-      const mon = addDaysISO(anchor, dow === 0 ? -6 : 1 - dow);
-      return Array.from({length:7}, (_,i) => addDaysISO(mon, i));
-    };
-    document.getElementById("btnAutoScheduleWeek").onclick = () => { autoGenerateScheduleForDates(getWeek(), false); saveState(); renderAll(); };
-    document.getElementById("btnFillEmptyWeek").onclick = () => { autoGenerateScheduleForDates(getWeek(), true); saveState(); renderAll(); };
-    document.getElementById("btnClearWeek").onclick = () => { getWeek().forEach(d => delete state.schedule[d]); saveState(); renderAll(); };
+    document.getElementById("regSubmitterNameInput").oninput = () => refreshRegDatalists();
+    document.getElementById("regTypeSelect").onchange = () => refreshRegDatalists();
+    document.getElementById("regStaffInput").oninput = () => resolveRegStaffIdFromInput();
+
+    document.getElementById("btnAutoScheduleWeek").onclick = () => { autoGenerateScheduleForDates(getSelectedWeekDates(), false); saveState(); renderAll(); };
+    document.getElementById("btnFillEmptyWeek").onclick = () => { autoGenerateScheduleForDates(getSelectedWeekDates(), true); saveState(); renderAll(); };
+    document.getElementById("btnClearWeek").onclick = () => { getSelectedWeekDates().forEach(d => delete state.schedule[d]); saveState(); renderAll(); };
     document.getElementById("btnAutoSchedule").onclick = () => { autoGenerateScheduleForDates(getMonthDates(state.selectedMonth), false); saveState(); renderAll(); };
     document.getElementById("btnFillEmpty").onclick = () => { autoGenerateScheduleForDates(getMonthDates(state.selectedMonth), true); saveState(); renderAll(); };
     document.getElementById("btnClearMonthGrid").onclick = () => { getMonthDates(state.selectedMonth).forEach(d => delete state.schedule[d]); saveState(); renderAll(); };
@@ -1228,9 +1486,11 @@
       getMonthDates(state.selectedMonth).forEach(d => { if (state.schedule[d]) state.schedule[d].tasks = (state.schedule[d].tasks || []).filter(t => !isHcDyt2Task(t)); });
       saveState(); renderAll();
     };
+    document.getElementById("btnAdminAssignTask").onclick = openAdminAssignTaskModal;
 
     document.getElementById("btnSubmitReg").onclick = () => {
-      const staffId = document.getElementById("regStaffSelect").value;
+      const staffId = resolveRegStaffIdFromInput();
+      if (!staffId) return showModal("Chưa chọn nhân sự hợp lệ", "<p>Vui lòng gõ hoặc chọn đúng nhân sự trong danh sách được phép đăng ký.</p>");
       const dates = selectedRegDates.length ? [...selectedRegDates] : [getTodayISO()];
       const session = document.getElementById("regSessionSelect").value;
       const type = document.getElementById("regTypeSelect").value;
@@ -1240,7 +1500,7 @@
       dates.forEach((date, i) => state.registrations.push({ id:`reg_${Date.now()}_${i}`, staffId, date, session, type, workLocation, note, status:"pending", createdAt:Date.now()+i, submittedByName:submitter }));
       selectedRegDates = []; calRangeAnchor = null;
       saveState(); renderAll();
-      showModal("Đã gửi đăng ký", `<p>Đã gửi ${dates.length} ngày đăng ký chờ Admin duyệt.</p>`);
+      showModal("Đã gửi đăng ký", `<p>Đã gửi ${dates.length} ngày đăng ký chờ Quản trị duyệt.</p>`);
     };
 
     document.getElementById("btnBulkApproveRegs").onclick = () => {
@@ -1291,7 +1551,8 @@
 
     document.getElementById("btnChangeOwnPassword").onclick = openChangeOwnPasswordModal;
     document.getElementById("btnAdminManagePasswords").onclick = openAdminManagePasswordsModal;
-    document.getElementById("btnExportExcel").onclick = exportScheduleExcel;
+    document.getElementById("btnExportExcel").onclick = () => exportScheduleExcel("month");
+    document.getElementById("btnExportExcelWeek").onclick = () => exportScheduleExcel("week");
     document.getElementById("btnImportExcelTrigger").onclick = () => document.getElementById("inputExcelFile").click();
     document.getElementById("inputExcelFile").onchange = e => {
       const f = e.target.files && e.target.files[0];
@@ -1323,7 +1584,7 @@
       renderInlineMultiCalendar();
     };
     document.getElementById("btnManageHolidays").onclick = openManageHolidaysModal;
-    document.getElementById("btnTriggerRecoveryBackup").onclick = () => sendRecoveryIndexHtmlToEmail("Sao lưu thủ công từ Admin");
+    document.getElementById("btnTriggerRecoveryBackup").onclick = () => sendRecoveryIndexHtmlToEmail("Sao lưu thủ công từ Quản trị");
 
     ["pointerdown","keydown","scroll","touchstart"].forEach(ev => {
       document.addEventListener(ev, () => touchUserActivity(false), { passive: true });
